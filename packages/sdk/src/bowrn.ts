@@ -1,0 +1,100 @@
+import { Account } from "./account.ts";
+import { BowrnError } from "./errors.ts";
+import { horizonLedger, type Ledger } from "./ledger.ts";
+import { type Network, TESTNET } from "./network.ts";
+import { checkOffer, type Offer } from "./offer.ts";
+import { type AddressStatus, Service, type ServiceOptions, type TestPayment } from "./service.ts";
+import { type Signer, signTransaction } from "./signer.ts";
+import type { Consent, Terms } from "./terms.ts";
+
+export interface BowrnOptions extends ServiceOptions {
+  /** The account that covers reserves. Fixed here, so a hostile service cannot name another. */
+  sponsor: string;
+  network?: Network;
+  /** Replaces Horizon, for tests or another provider. */
+  ledger?: Ledger;
+}
+
+const OFFER_ATTEMPTS = 4;
+
+export class Bowrn {
+  readonly #service: Service;
+  readonly #sponsor: string;
+  readonly #network: Network;
+  readonly #ledger: Ledger;
+
+  constructor({ sponsor, network = TESTNET, ledger, ...service }: BowrnOptions) {
+    this.#service = new Service(service);
+    this.#sponsor = sponsor;
+    this.#network = network;
+    this.#ledger = ledger ?? horizonLedger(network);
+  }
+
+  terms(): Promise<Terms> {
+    return this.#service.terms();
+  }
+
+  /**
+   * Opens the signer's address, or returns it if bowrn already did: running a program twice opens one address.
+   * An address that closed is opened again under the consent given here.
+   */
+  async open({ signer, ...consent }: { signer: Signer } & Consent): Promise<Account> {
+    const known = await this.#find(signer.address);
+    if (!known || known.state === "closed") await this.#agree("open", signer, consent);
+    return this.#account(signer);
+  }
+
+  /** Returns an address bowrn opened earlier. Signs nothing. */
+  async connect({ signer }: { signer: Signer }): Promise<Account> {
+    if (!(await this.#find(signer.address))) throw new BowrnError("not_found");
+    return this.#account(signer);
+  }
+
+  /** Lifts the pause on an unused address and starts its idle time again, under the consent given here. */
+  async restore({ signer, ...consent }: { signer: Signer } & Consent): Promise<Account> {
+    await this.#agree("restore", signer, consent);
+    return this.#account(signer);
+  }
+
+  /** Testnet only: has the service send test USDC to an address. */
+  sendTestUsdc(address: string): Promise<TestPayment> {
+    return this.#service.testPayment(address);
+  }
+
+  async #agree(kind: Offer["kind"], signer: Signer, consent: Consent): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const offer = await this.#service.offer(signer.address, kind);
+        if (offer.kind !== kind) throw new BowrnError("bad_offer", { detail: "another kind of offer" });
+        const transactions = await checkOffer(offer, {
+          address: signer.address,
+          sponsor: this.#sponsor,
+          consent,
+          network: this.#network,
+          ledger: this.#ledger,
+        });
+        const signatures: string[] = [];
+        for (const transaction of transactions) signatures.push(await signTransaction(signer, transaction));
+        await this.#service.accept(offer.id, signer.address, signatures);
+        return;
+      } catch (error) {
+        // Nothing was opened with a stale offer, so asking again is safe.
+        const stale = error instanceof BowrnError && error.code === "stale_offer";
+        if (!stale || attempt >= OFFER_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  async #find(address: string): Promise<AddressStatus | undefined> {
+    try {
+      return await this.#service.status(address);
+    } catch (error) {
+      if (error instanceof BowrnError && error.code === "not_found") return undefined;
+      throw error;
+    }
+  }
+
+  #account(signer: Signer): Account {
+    return new Account({ signer, network: this.#network, ledger: this.#ledger, service: this.#service });
+  }
+}

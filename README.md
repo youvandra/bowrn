@@ -1,6 +1,8 @@
 # bowrn
 
-bowrn is a dollar wallet on Stellar. A new address can receive USDC right away, before its owner has any XLM. bowrn lends the opening cost and takes it back from the first USDC that arrives. If the owner never comes, the unused address is closed and the loan returns.
+**bowrn is a USDC wallet on Stellar that is born open.**
+
+A new Stellar address cannot hold USDC. The network asks for a 1.5 XLM reserve first, so a withdrawal to a fresh address is refused. bowrn covers that reserve when the address opens. The first 0.25 USDC to arrive pays the opening fee and brings 1.6 XLM, enough for the address to hold its own reserve. An address left unused for 30 days closes, and the reserve returns.
 
 **Status:** being built, December 2026. There is nothing to run yet.
 

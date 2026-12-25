@@ -2,9 +2,34 @@
   "name": "bowrn",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "apps/*"],
-  "engines": { "node": ">=22.18" },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "check:secrets": "node scripts/check-secrets.mjs"
+    "build": "npm run build --workspaces --if-present",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "check:unused": "knip",
+    "check:copies": "jscpd packages",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "test:testnet": "node --conditions=bowrn-source packages/sdk/e2e/testnet.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run check:unused && npm run check:copies && npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "jscpd": "^5.4.4",
+    "knip": "^6.58.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "axios": "^1.23.0"
   }
 }

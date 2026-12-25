@@ -3,13 +3,20 @@ import { execFileSync } from "node:child_process";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const all = process.argv.includes("--all");
-const files = git(...(all ? ["ls-files", "-z"] : ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])).split("\0").filter(Boolean);
+const files = git(
+  ...(all ? ["ls-files", "-z"] : ["diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]),
+)
+  .split("\0")
+  .filter(Boolean);
 
 const FORBIDDEN_FILES = /(^|\/)(\.env(?!\.example$)[^/]*|[^/]+\.(pem|key|db|db-wal|db-shm))$/;
 const SECRETS = [
   ["a Stellar secret key", /\bS[A-D][A-Z2-7]{54}\b/],
   ["a private key block", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ["a filled-in secret", /^[A-Z0-9_]*(SECRET|PRIVATE_KEY|PASSWORD|TOKEN)[A-Z0-9_]*[ \t]*=[ \t]*["']?[^\s"'#]{8,}/m],
+  [
+    "a filled-in secret",
+    /^[A-Z0-9_]*(SECRET|PRIVATE_KEY|PASSWORD|TOKEN)[A-Z0-9_]*[ \t]*=[ \t]*["']?[^\s"'#]{8,}/m,
+  ],
 ];
 
 const problems = [];
