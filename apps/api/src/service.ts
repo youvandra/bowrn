@@ -1,5 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { pause } from "@bowrn/sdk/protocol";
+import { Access } from "./access.ts";
 import { horizonChain } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { Desk } from "./desk.ts";
@@ -26,7 +27,7 @@ export async function startService(
   const chain = horizonChain(config.network);
   const desk = new Desk({ config, store, chain, log });
   const faucet = config.faucet && new Faucet(config.faucet, config.network, chain);
-  const server = createApi({ config, desk, faucet, log });
+  const server = createApi({ config, access: new Access(config, store), desk, faucet, log });
 
   let running = true;
   let wake: () => void = () => undefined;

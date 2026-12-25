@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { Account } from "@bowrn/sdk";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { randomSigner } from "../../../packages/sdk/test/support/world.ts";
+import { Access } from "../src/access.ts";
 import { horizonChain } from "../src/chain.ts";
 import { Desk } from "../src/desk.ts";
 import { createApi } from "../src/http.ts";
@@ -25,7 +26,13 @@ test("50 addresses for an hour, then ten minutes without Horizon", async () => {
     chain: horizonChain(config().network),
     log: () => undefined,
   });
-  const api = createApi({ config: config(), desk, faucet: undefined, log: () => undefined });
+  const api = createApi({
+    config: config(),
+    access: new Access(config(), store),
+    desk,
+    faucet: undefined,
+    log: () => undefined,
+  });
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
   onTestFinished(() => {
     vi.useRealTimers();

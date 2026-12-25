@@ -61,6 +61,10 @@ export async function createWorld(
     BOWRN_IDLE_SECONDS: String(IDLE),
     BOWRN_GRACE_SECONDS: "1",
     BOWRN_TICK_MS: "50",
+    // Every test calls from the same address. The limits have tests of their own.
+    BOWRN_REQUESTS_PER_MINUTE: "100000",
+    BOWRN_OFFERS_PER_HOUR: "100000",
+    BOWRN_OPENINGS_PER_DAY: "100000",
     ...settings,
   };
   const config = () => readConfig(env);
@@ -121,7 +125,8 @@ export async function createWorld(
     return track({ url: `http://127.0.0.1:${port}`, end: kill, kill });
   };
 
-  const client = (url: string) => new Bowrn({ url, sponsor: sponsor.publicKey(), ledger });
+  const client = (url: string, headers: Record<string, string> = {}) =>
+    new Bowrn({ url, sponsor: sponsor.publicKey(), ledger, headers: async () => headers });
   const look = <T>(job: (store: Store) => T): T => {
     const store = Store.open(env.BOWRN_DATABASE);
     try {

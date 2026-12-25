@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { AddressStatus, Offer, Permit } from "@bowrn/sdk/protocol";
@@ -28,6 +29,10 @@ export interface Loan {
   attempts: number;
   /** XLM the closing took above the agreed limit, still to be given back. */
   refund: string | undefined;
+  /** The sign-in it was opened with. */
+  userId: string | undefined;
+  /** Hash of the network address it was asked from. Erased after a day. */
+  origin: string | undefined;
 }
 
 export interface SavedPermit {
@@ -78,6 +83,10 @@ const MIGRATIONS = [
      id TEXT PRIMARY KEY, address TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL, at TEXT NOT NULL) STRICT;
    CREATE INDEX events_by_address ON events(address);
    CREATE TABLE alarms (key TEXT PRIMARY KEY, message TEXT NOT NULL, since INTEGER NOT NULL) STRICT;`,
+  `ALTER TABLE loans ADD COLUMN userId TEXT;
+   ALTER TABLE loans ADD COLUMN origin TEXT;
+   CREATE INDEX loans_by_user ON loans(userId);
+   CREATE TABLE invites (email TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;`,
 ];
 
 const readLoan = (row: Row): Loan => ({
@@ -85,6 +94,8 @@ const readLoan = (row: Row): Loan => ({
   terms: JSON.parse(String(row.terms)),
   frozenAt: (row.frozenAt as number | null) ?? undefined,
   refund: (row.refund as string | null) ?? undefined,
+  userId: (row.userId as string | null) ?? undefined,
+  origin: (row.origin as string | null) ?? undefined,
   toppedUp: row.toppedUp === 1,
   allowed: row.allowed === 1,
 });
@@ -92,6 +103,9 @@ const readSend = (row: Row): Send => ({
   ...(row as unknown as Send),
   position: (row.position as number | null) ?? undefined,
 });
+
+/** Invitations are kept as hashes, so the database lists nobody's email. */
+const hashEmail = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 
 const EXPECTED = ["network", "sponsor", "issuer"] as const;
 export type Identity = Record<(typeof EXPECTED)[number], string>;
@@ -165,11 +179,17 @@ export class Store {
     );
   }
 
-  addLoan(offer: Offer, address: string, permits: Permit[], now: number): Loan {
+  addLoan(
+    offer: Offer,
+    address: string,
+    permits: Permit[],
+    caller: Pick<Loan, "userId" | "origin">,
+    now: number,
+  ): Loan {
     return this.atomically(() => {
       const { lastInsertRowid } = this.#run(
-        `INSERT INTO loans (address, offerId, kind, base, notBefore, terms, state, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, 'opening', ?)`,
+        `INSERT INTO loans (address, offerId, kind, base, notBefore, terms, state, createdAt, userId, origin)
+         VALUES (?, ?, ?, ?, ?, ?, 'opening', ?, ?, ?)`,
         address,
         offer.id,
         offer.kind,
@@ -177,6 +197,8 @@ export class Store {
         offer.notBefore,
         JSON.stringify(offer.terms),
         now,
+        caller.userId ?? null,
+        caller.origin ?? null,
       );
       const id = Number(lastInsertRowid);
       for (const [position, { kind, transaction }] of permits.entries()) {
@@ -231,6 +253,38 @@ export class Store {
       since,
     );
     return { open: Number(row?.open), recent: Number(row?.recent) };
+  }
+
+  /** Whether a user has opened an address other than this one. Each user has one, for good. */
+  hasOtherAddress(userId: string, address: string): boolean {
+    const sql = "SELECT 1 FROM loans WHERE userId = ? AND address <> ? AND state <> 'not_opened'";
+    return this.#get(sql, userId, address) !== undefined;
+  }
+  openingsFrom(origin: string, since: number): number {
+    const row = this.#get(
+      `SELECT count(*) AS openings FROM loans
+       WHERE origin = ? AND kind = 'open' AND createdAt > ? AND state <> 'not_opened'`,
+      origin,
+      since,
+    );
+    return Number(row?.openings);
+  }
+  forgetOrigins(before: number) {
+    this.#run("UPDATE loans SET origin = NULL WHERE origin IS NOT NULL AND createdAt <= ?", before);
+  }
+
+  invite(email: string, now: number) {
+    this.#run("INSERT INTO invites VALUES (?, ?) ON CONFLICT(email) DO NOTHING", hashEmail(email), now);
+  }
+  /** Returns whether there was an invitation. */
+  uninvite(email: string): boolean {
+    return this.#run("DELETE FROM invites WHERE email = ?", hashEmail(email)).changes === 1;
+  }
+  isInvited(email: string): boolean {
+    return this.#get("SELECT 1 FROM invites WHERE email = ?", hashEmail(email)) !== undefined;
+  }
+  invited(): number {
+    return Number(this.#get("SELECT count(*) AS people FROM invites")?.people);
   }
 
   change(id: number, values: Partial<Omit<Loan, "id" | "terms">>) {

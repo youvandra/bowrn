@@ -19,6 +19,8 @@ const ERRORS = {
   address_exists: { retryable: false, message: "This address is already open on Stellar, outside bowrn." },
   not_found: { retryable: false, message: "bowrn has not opened this address." },
   not_allowed: { retryable: false, message: "This sign-in may not use that address." },
+  not_invited: { retryable: false, message: "Opening an address needs an invitation for now." },
+  signed_out: { retryable: false, message: "The sign-in is missing or has expired. Sign in again." },
   not_active: { retryable: false, message: "This address is not active, so it cannot pay." },
   capacity_full: {
     retryable: true,

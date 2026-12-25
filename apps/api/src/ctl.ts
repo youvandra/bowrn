@@ -15,6 +15,8 @@ const HELP = `bowrnctl <command>, with the same environment as the service
   status               openings, addresses, sends on their way and alarms
   stop                 open no new addresses; everything else keeps working
   start                open new addresses again
+  invite <email>       let this person open an address; only a hash is saved
+  uninvite <email>     take the invitation back; an open address keeps working
   reconcile            compare the database with the ledger; changes nothing
   backup <file>        write a complete copy while the service runs
   retry <loan>         allow the last permits of a loan to be used
@@ -34,6 +36,9 @@ const COMMANDS: Record<string, Command> = {
       const { open, recent } = store.places(Date.now() / 1000 - 86_400);
       print(`openings   ${store.meta("stopped") === "yes" ? "stopped by an operator" : "allowed"}`);
       print(`covered    ${open} of ${config.maxOpen}, ${recent} of ${config.maxPerDay} in the last day`);
+      print(
+        `open to    ${config.signIn ? describeOpenTo(config.signIn.openTo, store) : "anyone, no sign-in"}`,
+      );
       print(`database   ${store.isIntact() ? "intact" : "DAMAGED"}`);
       for (const { id, address, state, burned } of store.covered())
         print(`loan ${id}  ${state}  ${address}  burned ${burned}`);
@@ -44,6 +49,12 @@ const COMMANDS: Record<string, Command> = {
       }
     }),
   stop: (config) => withStore(config, (store) => store.setMeta("stopped", "yes")),
+  invite: (config, email) =>
+    withStore(config, (store) => store.invite(requiredEmail(email), Math.floor(Date.now() / 1000))),
+  uninvite: (config, email) =>
+    withStore(config, (store) => {
+      if (!store.uninvite(requiredEmail(email))) throw new Error("There is no such invitation.");
+    }),
   start: (config) => withStore(config, (store) => store.setMeta("stopped", "no")),
   reconcile: (config) => withStore(config, (store) => reconcile(config, store)),
   backup: (config, file) => withStore(config, (store) => store.copyTo(required(file, "a file"))),
@@ -72,6 +83,14 @@ async function reconcile(config: Config, store: Store) {
   print(`ledger ${ledger}: ${accounts.size} covered there, ${saved.size} in the database`);
   for (const address of unknown) print(`only on the ledger     ${address}`);
   for (const address of gone) print(`only in the database   ${address}`);
+}
+
+const describeOpenTo = (openTo: string, store: Store) =>
+  openTo === "everyone" ? "everyone who signs in" : `${store.invited()} invited people`;
+
+function requiredEmail(value: string): string {
+  if (!/^[^\s@]+@[^\s@]+$/.test(value)) throw new Error("Name an email address.");
+  return value;
 }
 
 function required(value: string, what: string): string {

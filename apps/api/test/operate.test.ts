@@ -66,13 +66,17 @@ test.concurrent("operators can stop, start, and see it", async ({ onTestFinished
   expect(await ctl(world, "status")).toContain("stopped by an operator");
   await ctl(world, "start");
   expect(await ctl(world, "status")).toContain("allowed");
+  await ctl(world, "invite", "Me@Example.com");
+  expect(world.look((store) => [store.invited(), store.isInvited("me@example.com")])).toEqual([1, true]);
+  await ctl(world, "uninvite", "me@example.com");
+  await expect(ctl(world, "uninvite", "me@example.com")).rejects.toThrow(/no such invitation/);
   await expect(ctl(world, "init")).rejects.toThrow(/exists already/);
 });
 
 test.concurrent("refuses to start with the wrong setup", async ({ onTestFinished }) => {
   const { env, folder } = await createWorld({}, { onTestFinished });
   const read = (change: Record<string, string>) => () => readConfig({ ...env, ...change });
-  expect(read({ BOWRN_NETWORK: "mainnet" })).toThrow(/Mainnet stays off/);
+  expect(read({ BOWRN_NETWORK: "mainnet" })).toThrow(/Mainnet is refused/);
   expect(read({ BOWRN_SPONSOR: Keypair.random().publicKey() })).toThrow(/does not belong/);
   expect(read({ BOWRN_MAX_OPEN: "0" })).toThrow(/BOWRN_MAX_OPEN/);
   expect(read({ BOWRN_WEB_ORIGIN: "", BOWRN_MAX_COST: "" })()).toMatchObject({

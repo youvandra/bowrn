@@ -1,3 +1,4 @@
+import { createPublicKey, type KeyObject } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAINNET, type Network, parseAmount, TESTNET, type Terms } from "@bowrn/sdk/protocol";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
@@ -17,6 +18,18 @@ const shape = z.object({
   BOWRN_DATABASE: z.string().min(1),
   /** The one web origin allowed to call this service from a browser. */
   BOWRN_WEB_ORIGIN: z.url().optional(),
+  /** Privy's app id and public verification key, from its dashboard. With them, every address belongs to a sign-in. */
+  BOWRN_PRIVY_APP_ID: z.string().min(1).optional(),
+  BOWRN_PRIVY_PUBLIC_KEY: z.string().min(1).optional(),
+  /** Who may open an address after signing in. `bowrnctl invite` adds people. */
+  BOWRN_OPEN_TO: z.enum(["invited", "everyone"]).default("invited"),
+  /** "yes" only behind a proxy of ours, which writes the caller's address into X-Forwarded-For. */
+  BOWRN_BEHIND_PROXY: z.enum(["yes", "no"]).default("no"),
+  /** Limits for one network address, except that offers are counted for each user as well. */
+  BOWRN_REQUESTS_PER_MINUTE: count.default(120),
+  BOWRN_OFFERS_PER_HOUR: count.default(20),
+  BOWRN_OPENINGS_PER_DAY: count.default(3),
+  BOWRN_TEST_PAYMENTS_PER_DAY: count.default(10),
   BOWRN_HORIZON: z.url().optional(),
   /** Where the price of XLM is read. Always mainnet, because test XLM has no price. */
   BOWRN_PRICE_HORIZON: z.url().default(MAINNET.horizon),
@@ -33,13 +46,28 @@ const shape = z.object({
   BOWRN_TICK_MS: count.default(5_000),
 });
 
+export interface SignIn {
+  appId: string;
+  key: KeyObject;
+  openTo: "invited" | "everyone";
+}
+
 export interface Config {
-  networkName: "testnet";
+  networkName: "testnet" | "mainnet";
   network: Network;
   sponsor: Keypair;
   faucet: Keypair | undefined;
   database: string;
   webOrigin: string | undefined;
+  /** Undefined where nobody signs in, which only a testnet allows. */
+  signIn: SignIn | undefined;
+  isBehindProxy: boolean;
+  limits: {
+    requestsPerMinute: number;
+    offersPerHour: number;
+    openingsPerDay: number;
+    testPaymentsPerDay: number;
+  };
   priceHorizon: string;
   host: string;
   port: number;
@@ -57,10 +85,9 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   const parsed = shape.safeParse(filled);
   if (!parsed.success) throw new Error(`The configuration is not valid.\n${z.prettifyError(parsed.error)}`);
   const values = parsed.data;
-  // Nobody signs in to this service yet, so on mainnet a stranger could use up the sponsor's money.
-  if (values.BOWRN_NETWORK === "mainnet") {
-    throw new Error("Mainnet stays off until requests to this service are authorized.");
-  }
+  const signIn = readSignIn(values);
+  const network = values.BOWRN_NETWORK === "mainnet" ? MAINNET : TESTNET;
+  if (network === MAINNET) requireSafeForMainnet(values);
 
   const sponsor = readKey(values.BOWRN_SPONSOR_KEY_FILE);
   if (sponsor.publicKey() !== values.BOWRN_SPONSOR) {
@@ -68,11 +95,19 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   }
   return {
     networkName: values.BOWRN_NETWORK,
-    network: { ...TESTNET, horizon: values.BOWRN_HORIZON ?? TESTNET.horizon },
+    network: { ...network, horizon: values.BOWRN_HORIZON ?? network.horizon },
     sponsor,
     faucet: values.BOWRN_FAUCET_KEY_FILE ? readKey(values.BOWRN_FAUCET_KEY_FILE) : undefined,
     database: values.BOWRN_DATABASE,
     webOrigin: values.BOWRN_WEB_ORIGIN,
+    signIn,
+    isBehindProxy: values.BOWRN_BEHIND_PROXY === "yes",
+    limits: {
+      requestsPerMinute: values.BOWRN_REQUESTS_PER_MINUTE,
+      offersPerHour: values.BOWRN_OFFERS_PER_HOUR,
+      openingsPerDay: values.BOWRN_OPENINGS_PER_DAY,
+      testPaymentsPerDay: values.BOWRN_TEST_PAYMENTS_PER_DAY,
+    },
     priceHorizon: values.BOWRN_PRICE_HORIZON,
     host: values.BOWRN_HOST,
     port: values.BOWRN_PORT,
@@ -90,6 +125,31 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     },
     tickMs: values.BOWRN_TICK_MS,
   };
+}
+
+type Values = z.infer<typeof shape>;
+
+function readSignIn(values: Values): SignIn | undefined {
+  const { BOWRN_PRIVY_APP_ID: appId, BOWRN_PRIVY_PUBLIC_KEY: pem, BOWRN_OPEN_TO: openTo } = values;
+  if (!appId && !pem) return undefined;
+  if (!appId || !pem) throw new Error("BOWRN_PRIVY_APP_ID and BOWRN_PRIVY_PUBLIC_KEY belong together.");
+  // Node would quietly derive the public key from a private one, which has no place here.
+  if (pem.includes("PRIVATE")) throw new Error("BOWRN_PRIVY_PUBLIC_KEY holds a private key. Remove it.");
+  const key = createPublicKey(pem.replaceAll("\\n", "\n"));
+  if (key.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
+    throw new Error("BOWRN_PRIVY_PUBLIC_KEY is not Privy's verification key.");
+  }
+  return { appId, key, openTo };
+}
+
+/** On mainnet a stranger could use up the sponsor's money, and XLM has a price. */
+function requireSafeForMainnet(values: Values) {
+  const missing = [
+    !values.BOWRN_PRIVY_APP_ID && "it needs a sign-in, so set BOWRN_PRIVY_APP_ID and BOWRN_PRIVY_PUBLIC_KEY",
+    values.BOWRN_MAX_COST === "off" && "BOWRN_MAX_COST cannot be off",
+    values.BOWRN_FAUCET_KEY_FILE && "there is no test money, so remove BOWRN_FAUCET_KEY_FILE",
+  ].filter(Boolean);
+  if (missing.length > 0) throw new Error(`Mainnet is refused: ${missing.join("; ")}.`);
 }
 
 /** Reads a key. It never creates one: a new key in place of a lost one would strand every open address. */

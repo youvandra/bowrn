@@ -16,6 +16,7 @@ import {
   toUnits,
 } from "@bowrn/sdk/protocol";
 import { Account, Asset, Claimant, Operation, type Transaction } from "@stellar/stellar-sdk";
+import type { Caller } from "./access.ts";
 import type { Chain, Snapshot } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { decide, isFrozen, type Step } from "./decide.ts";
@@ -36,6 +37,7 @@ const MAX_BALANCES = 1_000;
 /** Without a good look at the ledger for this long, nothing new opens. */
 const LEDGER_LASTS = 60;
 const MAX_WAIT_SECONDS = 3_600;
+const DAY = 86_400;
 /** Pause after a burned permit, in ticks: ten minutes. */
 const BURN_TICKS = 120;
 /** How long an address or a send has to stay unseen before that is believed: ten minutes, and 50 seconds. */
@@ -104,15 +106,15 @@ export class Desk {
   }
 
   /** Waits its turn, because an opening under way is about to take the number this offer would carry. */
-  async offer(address: string, kind: OpeningKind, permitVersion: number): Promise<Offer> {
+  async offer(address: string, kind: OpeningKind, permitVersion: number, caller: Caller): Promise<Offer> {
     if (permitVersion !== PERMIT_VERSION) throw new BowrnError("sdk_outdated");
-    return this.#inTurn(() => this.#prepare(address, kind));
+    return this.#inTurn(() => this.#prepare(address, kind, caller));
   }
 
-  async #prepare(address: string, kind: OpeningKind): Promise<Offer> {
+  async #prepare(address: string, kind: OpeningKind, caller: Caller): Promise<Offer> {
     this.#requireCurrent();
-    if (kind === "open") this.#gate.require(seconds());
     this.#requireOpenable(address, kind);
+    if (kind === "open") this.#requirePlace(address, caller);
     if (kind === "open" && this.#outbox.isSponsorBusy()) {
       throw new BowrnError("unavailable", { detail: "another opening is under way" });
     }
@@ -154,11 +156,16 @@ export class Desk {
   }
 
   /** Opens or restores an address with its owner's signatures. Repeating it gives the same address, opened once. */
-  async accept(offerId: string, address: string, signatures: string[]): Promise<AddressStatus> {
+  async accept(
+    offerId: string,
+    address: string,
+    signatures: string[],
+    caller: Caller,
+  ): Promise<AddressStatus> {
     const loan = await this.#inTurn(async () => {
       const saved = this.#store.loanOfOffer(offerId);
       if (saved) return saved;
-      const { loan, send } = this.#commit(offerId, address, signatures);
+      const { loan, send } = this.#commit(offerId, address, signatures, caller);
       await this.#outbox.deliver(send, { isFirst: true });
       return loan;
     });
@@ -211,10 +218,16 @@ export class Desk {
     for (const { id } of this.#store.covered()) await this.#inTurn(() => this.#advance(id, snapshot));
     for (const { id } of this.#store.owedRefunds()) await this.#inTurn(() => this.#refund(id));
     this.#findStrangers(snapshot);
+    this.#store.forgetOrigins(Math.floor(at) - DAY);
   }
 
   /** Checks an acceptance completely, then saves it with its permits. From here on it survives a crash. */
-  #commit(offerId: string, address: string, signatures: string[]): { loan: Loan; send: Send } {
+  #commit(
+    offerId: string,
+    address: string,
+    signatures: string[],
+    caller: Caller,
+  ): { loan: Loan; send: Send } {
     const prepared = this.#offers.get(offerId);
     if (prepared?.address !== address) throw new BowrnError("stale_offer");
     const { offer, opening, permits } = prepared;
@@ -231,13 +244,22 @@ export class Desk {
     this.#requireCurrent();
     this.#requireOpenable(address, offer.kind);
     if (offer.kind === "open") {
-      this.#gate.require(seconds());
+      this.#requirePlace(address, caller);
       if (this.#outbox.isSponsorBusy()) throw new BowrnError("stale_offer");
     }
     return this.#store.atomically(() => {
-      const loan = this.#store.addLoan(offer, address, permits, Math.floor(seconds()));
+      const loan = this.#store.addLoan(offer, address, permits, caller, Math.floor(seconds()));
       return { loan, send: this.#outbox.addOpening(loan, opening) };
     });
+  }
+
+  /** Whether this caller may take a place, and whether there is one. A restore takes none. */
+  #requirePlace(address: string, { userId, origin, mayOpen }: Caller) {
+    if (!mayOpen) throw new BowrnError("not_invited");
+    if (userId && this.#store.hasOtherAddress(userId, address)) throw new BowrnError("not_allowed");
+    const today = this.#store.openingsFrom(origin, Math.floor(seconds()) - DAY);
+    if (today >= this.#config.limits.openingsPerDay) throw new BowrnError("rate_limited");
+    this.#gate.require(seconds());
   }
 
   #requireOpenable(address: string, kind: OpeningKind) {

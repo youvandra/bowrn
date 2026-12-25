@@ -4,7 +4,7 @@ It covers the reserve of new addresses and gets it back: from the first deposit,
 
 - **The ledger decides.** Every transaction is saved before it is sent, and settled by what the ledger shows. A crash or a lost answer changes nothing.
 - **One request every five seconds** reads every covered address, whatever their number.
-- **It runs on the testnet only.** Requests are not authorized yet, so it refuses to start on mainnet.
+- **Mainnet needs a sign-in.** Without Privy's settings it runs on the testnet only.
 
 ## Run it on the testnet
 
@@ -24,6 +24,17 @@ node --env-file=/path/to/your.env --conditions=bowrn-source apps/api/src/ctl.ts 
 node --env-file=/path/to/your.env --conditions=bowrn-source apps/api/src/main.ts
 ```
 
+## Who may use it
+
+With `BOWRN_PRIVY_APP_ID` and `BOWRN_PRIVY_PUBLIC_KEY` set, each request about an address carries Privy's two tokens: `Authorization: Bearer <access token>` and `privy-id-token: <identity token>`. Turn on identity tokens in Privy's dashboard. Both values are public. The App Secret is never needed.
+
+- An address works only for the user whose identity token lists it, and each user opens one address.
+- Only invited people open an address: `bowrnctl invite <email>`. The database keeps a hash of the email. `BOWRN_OPEN_TO=everyone` lifts this.
+
+Without them, anyone may open an address on the testnet. The signatures prove whose it is.
+
+Limits for one network address: 120 requests a minute, 40 offers an hour, 3 openings and 10 test payments a day. A user gets 20 offers an hour. Behind a proxy, set `BOWRN_BEHIND_PROXY=yes`, or all callers count as one. The proxy has to write the caller's address last in `X-Forwarded-For`.
+
 ## Routes
 
 | Route                        | Answer                                                                     |
@@ -39,6 +50,6 @@ node --env-file=/path/to/your.env --conditions=bowrn-source apps/api/src/main.ts
 
 ## Operate it
 
-`bowrnctl` uses the same environment as the service and works while it runs: `status`, `stop`, `start`, `reconcile`, `backup`, `retry`, `clear`. `stop` blocks new addresses only. Deposits are still settled.
+`bowrnctl` uses the same environment as the service and works while it runs: `status`, `stop`, `start`, `invite`, `uninvite`, `reconcile`, `backup`, `retry`, `clear`. `stop` blocks new addresses only. Deposits are still settled.
 
 Never delete the database. It holds the only permits that bring a reserve back. If it is lost, restore the backup.

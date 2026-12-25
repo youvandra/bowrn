@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { BowrnError, type BowrnErrorCode } from "@bowrn/sdk/protocol";
 import { StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
+import type { Access } from "./access.ts";
 import type { Config } from "./config.ts";
 import type { Desk } from "./desk.ts";
 import type { Faucet } from "./faucet.ts";
@@ -20,6 +21,8 @@ const testPaymentBody = z.object({ address });
 /** HTTP status for each error a route can answer with. Anything else is 500. */
 const STATUS: Partial<Record<BowrnErrorCode, number>> = {
   bad_signature: 400,
+  signed_out: 401,
+  not_invited: 403,
   sdk_outdated: 400,
   not_allowed: 403,
   not_found: 404,
@@ -37,12 +40,19 @@ class BadRequest extends Error {}
 
 interface Parts {
   config: Config;
+  access: Access;
   desk: Desk;
   faucet: Faucet | undefined;
   log: Log;
 }
 
-type Handler = (parts: Parts, input: { body: unknown; last: string }) => Promise<unknown> | unknown;
+interface Input {
+  request: IncomingMessage;
+  body: unknown;
+  /** The last part of the path. */
+  last: string;
+}
+type Handler = (parts: Parts, input: Input) => Promise<unknown> | unknown;
 
 const ROUTES: Record<string, Handler> = {
   "GET /healthz": () => ({ alive: true }),
@@ -56,18 +66,26 @@ const ROUTES: Record<string, Handler> = {
     sponsor: config.sponsor.publicKey(),
   }),
   "GET /v1/terms": ({ config }) => config.terms,
-  "POST /v1/offers": ({ desk }, { body }) => {
-    const input = parse(offerBody, body);
-    return desk.offer(input.address, input.kind, input.permitVersion);
+  "POST /v1/offers": async ({ access, desk }, { request, body }) => {
+    const { address, kind, permitVersion } = parse(offerBody, body);
+    const caller = await access.admit(request, address);
+    access.countOffer(caller);
+    return desk.offer(address, kind, permitVersion, caller);
   },
-  "POST /v1/addresses": ({ desk }, { body }) => {
-    const input = parse(acceptBody, body);
-    return desk.accept(input.offerId, input.address, input.signatures);
+  "POST /v1/addresses": async ({ access, desk }, { request, body }) => {
+    const { address, offerId, signatures } = parse(acceptBody, body);
+    return desk.accept(offerId, address, signatures, await access.admit(request, address));
   },
-  "GET /v1/addresses/:address": ({ desk }, { last }) => desk.status(parse(address, last)),
-  "POST /v1/test-payments": ({ faucet }, { body }) => {
+  "GET /v1/addresses/:address": async ({ access, desk }, { request, last }) => {
+    const wanted = parse(address, last);
+    await access.admit(request, wanted);
+    return desk.status(wanted);
+  },
+  "POST /v1/test-payments": async ({ access, faucet }, { request, body }) => {
     if (!faucet) throw new BowrnError("not_allowed", { detail: "no test money here" });
-    return faucet.send(parse(testPaymentBody, body).address);
+    const { address } = parse(testPaymentBody, body);
+    access.countTestPayment(await access.admit(request, address));
+    return faucet.send(address);
   },
 };
 
@@ -92,8 +110,10 @@ async function answer(parts: Parts, request: IncomingMessage, response: ServerRe
   const handler = Object.hasOwn(ROUTES, name) ? ROUTES[name] : undefined;
   if (!handler) return reply(response, 404, { code: "no_route", message: "There is nothing here." });
   try {
+    // A monitor has to get through whatever else happens.
+    if (path.startsWith("/v1/")) parts.access.countRequest(request);
     const body = request.method === "POST" ? await readBody(request) : undefined;
-    reply(response, 200, await handler(parts, { body, last }));
+    reply(response, 200, await handler(parts, { request, body, last }));
   } catch (error) {
     const { status, code, message } = describe(error);
     // Only the route is logged: the path of a status request contains an address.
@@ -134,7 +154,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 function allowOrigin(response: ServerResponse, origin: string | undefined) {
   if (!origin) return;
   response.setHeader("access-control-allow-origin", origin);
-  response.setHeader("access-control-allow-headers", "content-type");
+  response.setHeader("access-control-allow-headers", "content-type, authorization, privy-id-token");
   response.setHeader("access-control-max-age", "600");
   response.setHeader("vary", "origin");
 }
