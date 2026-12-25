@@ -1,0 +1,10 @@
+{
+  "name": "bowrn",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "check:secrets": "node scripts/check-secrets.mjs"
+  }
+}

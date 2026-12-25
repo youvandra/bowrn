@@ -1,0 +1,21 @@
+node_modules/
+.next/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+*.log
+
+# secrets and live data
+.env*
+!.env.example
+*.pem
+*.key
+*.db
+*.db-*
+/data/
+
+# private working files
+/notes/
+CLAUDE.md
+.claude/
