@@ -1,8 +1,18 @@
 /** What the bowrn service shares with the client, so both build identical transactions. Not a public API. */
-export { horizonLedger, type Ledger, type LedgerAccount, type Submission } from "./ledger.ts";
+export { BowrnError, type BowrnErrorCode } from "./errors.ts";
+export {
+  type AccountRecord,
+  horizonLedger,
+  type Ledger,
+  type LedgerAccount,
+  readAccount,
+  type Submission,
+} from "./ledger.ts";
 export { fromUnits, parseAmount, toUnits } from "./money.ts";
+export { MAINNET, type Network, TESTNET } from "./network.ts";
 export type { Offer } from "./offer.ts";
 export { buildOpening, type OpeningKind } from "./opening.ts";
+export { buildPayment, expiry, hashOf } from "./payment.ts";
 export {
   baseForLedger,
   buildPermits,
@@ -11,4 +21,7 @@ export {
   type Permit,
   type PermitInputs,
 } from "./permits.ts";
+export { type AddressStatus, pause } from "./service.ts";
+export { settle } from "./settle.ts";
 export { attachSignature } from "./signer.ts";
+export type { Terms } from "./terms.ts";

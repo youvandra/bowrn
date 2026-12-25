@@ -1,0 +1,351 @@
+import { chmodSync, existsSync } from "node:fs";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { AddressStatus, Offer, Permit } from "@bowrn/sdk/protocol";
+
+/** `opening` has been sent and nobody knows yet. The last three are final and keep no permits. */
+type LoanState = "opening" | "waiting" | "frozen" | "active" | "closed" | "not_opened" | "replaced";
+
+/** One opening of one address, with the terms and permits its owner signed. */
+export interface Loan {
+  id: number;
+  address: string;
+  offerId: string;
+  kind: Offer["kind"];
+  base: string;
+  notBefore: number;
+  terms: Offer["terms"];
+  state: LoanState;
+  createdAt: number;
+  frozenAt: number | undefined;
+  /** We added USDC so the address can close. What it holds is ours, not a deposit. */
+  toppedUp: boolean;
+  /** Repay permits the network used up without paying. */
+  burned: number;
+  /** An operator allowed the use of the last permits after two were burned. */
+  allowed: boolean;
+  /** Nothing is sent before this time. */
+  retryAt: number;
+  attempts: number;
+  /** XLM the closing took above the agreed limit, still to be given back. */
+  refund: string | undefined;
+}
+
+export interface SavedPermit {
+  position: number;
+  kind: Permit["kind"];
+  number: string;
+  xdr: string;
+}
+
+export type SendKind = "open" | "restore" | "repay" | "freeze" | "close" | "topup" | "revoke" | "refund";
+
+/** Something that was, or was about to be, sent to the network. Saved first, so it is never forgotten. */
+export interface Send {
+  id: number;
+  loanId: number;
+  kind: SendKind;
+  position: number | undefined;
+  xdr: string;
+  hash: string;
+  status: "pending" | "applied" | "failed" | "dead";
+  createdAt: number;
+}
+
+type EventKind = AddressStatus["events"][number]["kind"];
+type Row = Record<string, SQLInputValue>;
+
+/** Migrations only add. A release that is rolled back has to be able to read the newer database. */
+const MIGRATIONS = [
+  `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+   CREATE TABLE loans (
+     id INTEGER PRIMARY KEY, address TEXT NOT NULL, offerId TEXT NOT NULL UNIQUE, kind TEXT NOT NULL,
+     base TEXT NOT NULL, notBefore INTEGER NOT NULL, terms TEXT NOT NULL, state TEXT NOT NULL,
+     createdAt INTEGER NOT NULL, frozenAt INTEGER, toppedUp INTEGER NOT NULL DEFAULT 0,
+     burned INTEGER NOT NULL DEFAULT 0, allowed INTEGER NOT NULL DEFAULT 0,
+     retryAt INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, refund TEXT) STRICT;
+   CREATE UNIQUE INDEX one_covered ON loans(address) WHERE state IN ('waiting', 'frozen');
+   CREATE UNIQUE INDEX one_opening ON loans(address) WHERE state = 'opening';
+   CREATE INDEX loans_by_address ON loans(address, id);
+   CREATE TABLE permits (
+     loanId INTEGER NOT NULL REFERENCES loans(id), position INTEGER NOT NULL, kind TEXT NOT NULL,
+     number TEXT NOT NULL, xdr TEXT NOT NULL, PRIMARY KEY (loanId, position)) STRICT;
+   CREATE TABLE sends (
+     id INTEGER PRIMARY KEY, loanId INTEGER NOT NULL REFERENCES loans(id), kind TEXT NOT NULL,
+     position INTEGER, xdr TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, status TEXT NOT NULL,
+     createdAt INTEGER NOT NULL) STRICT;
+   CREATE UNIQUE INDEX one_pending ON sends(loanId) WHERE status = 'pending';
+   CREATE TABLE events (
+     id TEXT PRIMARY KEY, address TEXT NOT NULL, kind TEXT NOT NULL, hash TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+   CREATE INDEX events_by_address ON events(address);
+   CREATE TABLE alarms (key TEXT PRIMARY KEY, message TEXT NOT NULL, since INTEGER NOT NULL) STRICT;`,
+];
+
+const readLoan = (row: Row): Loan => ({
+  ...(row as unknown as Loan),
+  terms: JSON.parse(String(row.terms)),
+  frozenAt: (row.frozenAt as number | null) ?? undefined,
+  refund: (row.refund as string | null) ?? undefined,
+  toppedUp: row.toppedUp === 1,
+  allowed: row.allowed === 1,
+});
+const readSend = (row: Row): Send => ({
+  ...(row as unknown as Send),
+  position: (row.position as number | null) ?? undefined,
+});
+
+const EXPECTED = ["network", "sponsor", "issuer"] as const;
+export type Identity = Record<(typeof EXPECTED)[number], string>;
+
+export class Store {
+  readonly #db: DatabaseSync;
+
+  private constructor(path: string) {
+    this.#db = new DatabaseSync(path, { timeout: 5_000 });
+    // FULL: a commit survives a power cut. The permits in it are the only way to get a reserve back.
+    this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
+  }
+
+  /** Only `bowrnctl init` calls this. The service itself never starts from an empty database. */
+  static create(path: string, identity: Identity): Store {
+    if (existsSync(path)) throw new Error(`${path} exists already.`);
+    const store = new Store(path);
+    chmodSync(path, 0o600);
+    store.#migrate();
+    for (const key of EXPECTED) store.setMeta(key, identity[key]);
+    return store;
+  }
+
+  static open(path: string, identity?: Identity): Store {
+    if (!existsSync(path)) {
+      throw new Error(`There is no database at ${path}. Restore the backup, or run "bowrnctl init" once.`);
+    }
+    const store = new Store(path);
+    store.#migrate();
+    for (const key of identity ? EXPECTED : []) {
+      const saved = store.meta(key);
+      if (saved !== identity?.[key]) throw new Error(`The database belongs to another ${key}: ${saved}.`);
+    }
+    return store;
+  }
+
+  #migrate() {
+    const done = Number(this.#get("PRAGMA user_version")?.user_version);
+    for (const [index, migration] of MIGRATIONS.entries()) {
+      if (index < done) continue;
+      this.atomically(() => this.#db.exec(`${migration} PRAGMA user_version = ${index + 1};`));
+    }
+  }
+
+  close() {
+    this.#db.close();
+  }
+
+  /** Everything in `job` is saved, or none of it. */
+  atomically<T>(job: () => T): T {
+    if (this.#db.isTransaction) return job();
+    this.#db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = job();
+      this.#db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  meta(key: string): string | undefined {
+    return this.#get("SELECT value FROM meta WHERE key = ?", key)?.value as string | undefined;
+  }
+  setMeta(key: string, value: string) {
+    this.#run(
+      "INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      key,
+      value,
+    );
+  }
+
+  addLoan(offer: Offer, address: string, permits: Permit[], now: number): Loan {
+    return this.atomically(() => {
+      const { lastInsertRowid } = this.#run(
+        `INSERT INTO loans (address, offerId, kind, base, notBefore, terms, state, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, 'opening', ?)`,
+        address,
+        offer.id,
+        offer.kind,
+        offer.base,
+        offer.notBefore,
+        JSON.stringify(offer.terms),
+        now,
+      );
+      const id = Number(lastInsertRowid);
+      for (const [position, { kind, transaction }] of permits.entries()) {
+        this.#run(
+          "INSERT INTO permits VALUES (?, ?, ?, ?, ?)",
+          id,
+          position,
+          kind,
+          transaction.sequence,
+          transaction.toXDR(),
+        );
+      }
+      return this.loan(id);
+    });
+  }
+
+  loan(id: number): Loan {
+    const row = this.#get("SELECT * FROM loans WHERE id = ?", id);
+    if (!row) throw new Error(`There is no loan ${id}.`);
+    return readLoan(row);
+  }
+  loanOfOffer(offerId: string): Loan | undefined {
+    const row = this.#get("SELECT * FROM loans WHERE offerId = ?", offerId);
+    return row && readLoan(row);
+  }
+  /** What an address is now. An opening still on its way counts only when there is nothing older to show. */
+  loanOf(address: string): Loan | undefined {
+    const row = this.#get(
+      `SELECT * FROM loans WHERE address = ? AND state NOT IN ('not_opened', 'replaced')
+       ORDER BY state = 'opening', id DESC LIMIT 1`,
+      address,
+    );
+    return row && readLoan(row);
+  }
+  isOpening(address: string): boolean {
+    return this.#get("SELECT 1 FROM loans WHERE address = ? AND state = 'opening'", address) !== undefined;
+  }
+  /** Addresses whose reserve we cover now. */
+  covered(): Loan[] {
+    return this.#all("SELECT * FROM loans WHERE state IN ('waiting', 'frozen') ORDER BY id").map(readLoan);
+  }
+  owedRefunds(): Loan[] {
+    return this.#all("SELECT * FROM loans WHERE refund IS NOT NULL ORDER BY id").map(readLoan);
+  }
+
+  /** Openings that hold a place now, and those that used one since a time. A restore uses no new place. */
+  places(since: number): { open: number; recent: number } {
+    const row = this.#get(
+      `SELECT count(*) FILTER (WHERE state IN ('opening', 'waiting', 'frozen')) AS open,
+              count(*) FILTER (WHERE kind = 'open' AND createdAt > ? AND state <> 'not_opened') AS recent
+       FROM loans WHERE kind = 'open' OR state <> 'opening'`,
+      since,
+    );
+    return { open: Number(row?.open), recent: Number(row?.recent) };
+  }
+
+  change(id: number, values: Partial<Omit<Loan, "id" | "terms">>) {
+    const names = Object.keys(values);
+    const inputs = Object.values(values).map((value) =>
+      typeof value === "boolean" ? Number(value) : (value ?? null),
+    );
+    this.#run(
+      `UPDATE loans SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE id = ?`,
+      ...inputs,
+      id,
+    );
+  }
+
+  /** Ends a loan. Its permits have no more use, so they are deleted. */
+  end(id: number, state: "active" | "closed" | "not_opened" | "replaced") {
+    this.atomically(() => {
+      this.change(id, { state });
+      this.#run("DELETE FROM permits WHERE loanId = ?", id);
+    });
+  }
+
+  permits(loanId: number): SavedPermit[] {
+    return this.#all(
+      "SELECT position, kind, number, xdr FROM permits WHERE loanId = ? ORDER BY position",
+      loanId,
+    ) as unknown as SavedPermit[];
+  }
+
+  addSend(send: Omit<Send, "id" | "status">): Send {
+    const { lastInsertRowid } = this.#run(
+      `INSERT INTO sends (loanId, kind, position, xdr, hash, status, createdAt)
+       VALUES (?, ?, ?, ?, ?, 'pending', ?)
+       ON CONFLICT(hash) DO UPDATE SET status = 'pending', createdAt = excluded.createdAt`,
+      send.loanId,
+      send.kind,
+      send.position ?? null,
+      send.xdr,
+      send.hash,
+      send.createdAt,
+    );
+    const row = this.#get("SELECT * FROM sends WHERE hash = ?", send.hash);
+    if (!row) throw new Error(`Send ${lastInsertRowid} was not saved.`);
+    return readSend(row);
+  }
+  pendingSends(): Send[] {
+    return this.#all("SELECT * FROM sends WHERE status = 'pending' ORDER BY id").map(readSend);
+  }
+  finishSend(id: number, status: "applied" | "failed" | "dead") {
+    this.#run("UPDATE sends SET status = ? WHERE id = ?", status, id);
+  }
+
+  addEvent(address: string, kind: EventKind, hash: string) {
+    this.#run(
+      "INSERT INTO events VALUES (?, ?, ?, ?, ?)",
+      crypto.randomUUID(),
+      address,
+      kind,
+      hash,
+      new Date().toISOString(),
+    );
+  }
+  events(address: string): AddressStatus["events"] {
+    return this.#all(
+      "SELECT id, kind, hash, at FROM events WHERE address = ? ORDER BY rowid",
+      address,
+    ) as unknown as AddressStatus["events"];
+  }
+
+  /** Returns whether the alarm is new. */
+  raise(key: string, message: string, now: number): boolean {
+    return (
+      this.#run("INSERT INTO alarms VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING", key, message, now)
+        .changes === 1
+    );
+  }
+  clear(key: string) {
+    this.#run("DELETE FROM alarms WHERE key = ?", key);
+  }
+  alarms(): { key: string; message: string; since: number }[] {
+    return this.#all("SELECT * FROM alarms ORDER BY since") as unknown as ReturnType<Store["alarms"]>;
+  }
+
+  /** A complete copy in one file, taken while the service runs. */
+  copyTo(path: string) {
+    if (existsSync(path)) throw new Error(`${path} exists already.`);
+    this.#run("VACUUM INTO ?", path);
+    chmodSync(path, 0o600);
+  }
+  /** Throws when the file is damaged or cannot be written. */
+  check() {
+    this.setMeta("checkedAt", new Date().toISOString());
+  }
+  isIntact(): boolean {
+    return this.#get("PRAGMA integrity_check")?.integrity_check === "ok";
+  }
+
+  #run(sql: string, ...values: SQLInputValue[]) {
+    return this.#db.prepare(sql).run(...values);
+  }
+  #get(sql: string, ...values: SQLInputValue[]): Row | undefined {
+    return this.#db.prepare(sql).get(...values) as Row | undefined;
+  }
+  #all(sql: string, ...values: SQLInputValue[]): Row[] {
+    return this.#db.prepare(sql).all(...values) as Row[];
+  }
+}
+
+/** Held for the life of the process, so a second one cannot use the same permits. The system frees it on a kill. */
+export function lockDatabase(path: string): DatabaseSync {
+  const lock = new DatabaseSync(`${path}.lock`, { timeout: 0 });
+  try {
+    lock.exec("BEGIN EXCLUSIVE");
+  } catch {
+    throw new Error("Another bowrn service already uses this database.");
+  }
+  return lock;
+}

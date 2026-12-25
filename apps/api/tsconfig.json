@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "customConditions": ["bowrn-source"] },
+  "include": ["src", "test", "e2e"]
+}

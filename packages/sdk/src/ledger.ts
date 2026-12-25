@@ -8,9 +8,11 @@ export interface LedgerAccount {
   /** XLM above the reserve and open offers. */
   spendableXlm: bigint;
   /** Missing when the address does not accept USDC. */
-  usdc?: { balance: bigint; spendable: bigint; room: bigint; authorized: boolean };
+  usdc?: { balance: bigint; spendable: bigint; room: bigint; limit: bigint; authorized: boolean };
   /** Entries whose reserve someone else covers. */
   sponsoredEntries: number;
+  /** Anything besides the USDC line that keeps the address from closing, such as offers, signers and other assets. */
+  otherEntries: number;
   memoRequired: boolean;
 }
 
@@ -29,6 +31,7 @@ export interface Ledger {
 }
 
 const BASE_RESERVE = 5_000_000n;
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const MIN_FEE = 1_000;
 const MAX_FEE = 100_000;
 /** SEP-29: an address sets this entry to "1" when it cannot credit a payment without a memo. */
@@ -44,7 +47,10 @@ interface ResultCodes {
 }
 
 export function horizonLedger(network: Network): Ledger {
-  const server = new Horizon.Server(network.horizon);
+  const server = new Horizon.Server(network.horizon, {
+    // Plain HTTP only on this machine, for tests and a local node.
+    allowHttp: LOOPBACK.has(new URL(network.horizon).hostname),
+  });
 
   const unlessMissing = async <T>(request: Promise<T>): Promise<T | undefined> => {
     try {
@@ -96,7 +102,13 @@ function readFailure({ response }: HorizonFailure): Submission {
   };
 }
 
-function readAccount(record: Horizon.AccountResponse, { usdc }: Network): LedgerAccount {
+/** The part of Horizon's account record that is read here. */
+export type AccountRecord = Pick<
+  Horizon.AccountResponse,
+  "sequence" | "balances" | "subentry_count" | "num_sponsoring" | "num_sponsored" | "data_attr"
+>;
+
+export function readAccount(record: AccountRecord, { usdc }: Network): LedgerAccount {
   const native = record.balances.find((line) => line.asset_type === "native");
   const xlm = toUnits(native?.balance ?? "0");
   const entries = BigInt(2 + record.subentry_count + record.num_sponsoring - record.num_sponsored);
@@ -106,14 +118,17 @@ function readAccount(record: Horizon.AccountResponse, { usdc }: Network): Ledger
     xlm,
     spendableXlm: spendable > 0n ? spendable : 0n,
     sponsoredEntries: record.num_sponsored,
+    otherEntries: record.subentry_count + record.num_sponsoring,
     memoRequired: record.data_attr[MEMO_REQUIRED.key] === MEMO_REQUIRED.value,
   };
   for (const line of record.balances) {
     if (!("asset_issuer" in line) || line.asset_code !== usdc.code || line.asset_issuer !== usdc.issuer)
       continue;
     const balance = toUnits(line.balance);
+    account.otherEntries -= 1;
     account.usdc = {
       balance,
+      limit: toUnits(line.limit),
       spendable: balance - toUnits(line.selling_liabilities),
       room: toUnits(line.limit) - balance - toUnits(line.buying_liabilities),
       authorized: line.is_authorized,

@@ -1,0 +1,101 @@
+import { readFileSync, statSync } from "node:fs";
+import { MAINNET, type Network, parseAmount, TESTNET, type Terms } from "@bowrn/sdk/protocol";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { z } from "zod";
+
+const DAY = 86_400;
+const amount = z.string().refine((text) => parseAmount(text) !== undefined, "not a Stellar amount");
+const count = z.coerce.number().int().positive();
+
+const shape = z.object({
+  BOWRN_NETWORK: z.enum(["testnet", "mainnet"]),
+  /** Address of the sponsor. The key has to match it, so a wrong key file stops the start. */
+  BOWRN_SPONSOR: z.string().refine((text) => StrKey.isValidEd25519PublicKey(text), "not a Stellar address"),
+  BOWRN_SPONSOR_KEY_FILE: z.string().min(1),
+  /** Sends test USDC on request. Testnet only. */
+  BOWRN_FAUCET_KEY_FILE: z.string().min(1).optional(),
+  BOWRN_DATABASE: z.string().min(1),
+  /** The one web origin allowed to call this service from a browser. */
+  BOWRN_WEB_ORIGIN: z.url().optional(),
+  BOWRN_HORIZON: z.url().optional(),
+  /** Where the price of XLM is read. Always mainnet, because test XLM has no price. */
+  BOWRN_PRICE_HORIZON: z.url().default(MAINNET.horizon),
+  BOWRN_HOST: z.string().default("127.0.0.1"),
+  BOWRN_PORT: z.coerce.number().int().min(0).max(65_535).default(4100),
+  BOWRN_MAX_OPEN: count.default(50),
+  BOWRN_MAX_PER_DAY: count.default(20),
+  /** Openings stop while 1.6 XLM costs more than this many USDC. */
+  BOWRN_MAX_COST: z.union([z.literal("off"), amount]).default("0.23"),
+  /** Openings stop when the sponsor has less spare XLM than this. */
+  BOWRN_XLM_FLOOR: amount.default("20"),
+  BOWRN_IDLE_SECONDS: count.default(30 * DAY),
+  BOWRN_GRACE_SECONDS: count.default(DAY),
+  BOWRN_TICK_MS: count.default(5_000),
+});
+
+export interface Config {
+  networkName: "testnet";
+  network: Network;
+  sponsor: Keypair;
+  faucet: Keypair | undefined;
+  database: string;
+  webOrigin: string | undefined;
+  priceHorizon: string;
+  host: string;
+  port: number;
+  maxOpen: number;
+  maxPerDay: number;
+  maxCost: string | undefined;
+  xlmFloor: string;
+  terms: Terms;
+  tickMs: number;
+}
+
+export function readConfig(env: NodeJS.ProcessEnv): Config {
+  // A line left empty in an environment file means the same as no line.
+  const filled = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ""));
+  const parsed = shape.safeParse(filled);
+  if (!parsed.success) throw new Error(`The configuration is not valid.\n${z.prettifyError(parsed.error)}`);
+  const values = parsed.data;
+  // Nobody signs in to this service yet, so on mainnet a stranger could use up the sponsor's money.
+  if (values.BOWRN_NETWORK === "mainnet") {
+    throw new Error("Mainnet stays off until requests to this service are authorized.");
+  }
+
+  const sponsor = readKey(values.BOWRN_SPONSOR_KEY_FILE);
+  if (sponsor.publicKey() !== values.BOWRN_SPONSOR) {
+    throw new Error("The key in BOWRN_SPONSOR_KEY_FILE does not belong to BOWRN_SPONSOR.");
+  }
+  return {
+    networkName: values.BOWRN_NETWORK,
+    network: { ...TESTNET, horizon: values.BOWRN_HORIZON ?? TESTNET.horizon },
+    sponsor,
+    faucet: values.BOWRN_FAUCET_KEY_FILE ? readKey(values.BOWRN_FAUCET_KEY_FILE) : undefined,
+    database: values.BOWRN_DATABASE,
+    webOrigin: values.BOWRN_WEB_ORIGIN,
+    priceHorizon: values.BOWRN_PRICE_HORIZON,
+    host: values.BOWRN_HOST,
+    port: values.BOWRN_PORT,
+    maxOpen: values.BOWRN_MAX_OPEN,
+    maxPerDay: values.BOWRN_MAX_PER_DAY,
+    maxCost: values.BOWRN_MAX_COST === "off" ? undefined : values.BOWRN_MAX_COST,
+    xlmFloor: values.BOWRN_XLM_FLOOR,
+    terms: {
+      fee: "0.2500000",
+      xlmReceived: "1.6000000",
+      maxLeftUsdc: "0.2500000",
+      maxLeftXlm: "1.0000000",
+      idleSeconds: values.BOWRN_IDLE_SECONDS,
+      graceSeconds: values.BOWRN_GRACE_SECONDS,
+    },
+    tickMs: values.BOWRN_TICK_MS,
+  };
+}
+
+/** Reads a key. It never creates one: a new key in place of a lost one would strand every open address. */
+function readKey(path: string): Keypair {
+  if ((statSync(path).mode & 0o077) !== 0) throw new Error(`Other users can read ${path}. Run chmod 600.`);
+  const secret = readFileSync(path, "utf8").trim();
+  if (!StrKey.isValidEd25519SecretSeed(secret)) throw new Error(`${path} holds no Stellar secret key.`);
+  return Keypair.fromSecret(secret);
+}

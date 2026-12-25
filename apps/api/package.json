@@ -1,0 +1,24 @@
+{
+  "name": "@bowrn/api",
+  "version": "0.1.0",
+  "description": "The bowrn service: covers the reserve of new addresses and gets it back.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "bowrnctl": "./dist/ctl.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "ctl": "node --conditions=bowrn-source src/ctl.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@bowrn/sdk": "^0.1.0",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "zod": "^4.6.7"
+  }
+}

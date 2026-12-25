@@ -1,0 +1,144 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { BowrnError, type BowrnErrorCode } from "@bowrn/sdk/protocol";
+import { StrKey } from "@stellar/stellar-sdk";
+import { z } from "zod";
+import type { Config } from "./config.ts";
+import type { Desk } from "./desk.ts";
+import type { Faucet } from "./faucet.ts";
+import { type Log, reasonOf } from "./log.ts";
+
+const MAX_BODY = 16_384;
+const address = z.string().refine((text) => StrKey.isValidEd25519PublicKey(text), "not a Stellar address");
+const offerBody = z.object({ address, kind: z.enum(["open", "restore"]), permitVersion: z.number().int() });
+const acceptBody = z.object({
+  address,
+  offerId: z.uuid(),
+  signatures: z.array(z.string().max(100)).max(20),
+});
+const testPaymentBody = z.object({ address });
+
+/** HTTP status for each error a route can answer with. Anything else is 500. */
+const STATUS: Partial<Record<BowrnErrorCode, number>> = {
+  bad_signature: 400,
+  sdk_outdated: 400,
+  not_allowed: 403,
+  not_found: 404,
+  address_exists: 409,
+  stale_offer: 409,
+  destination_missing: 409,
+  destination_no_usdc: 409,
+  rate_limited: 429,
+  capacity_full: 503,
+  paused: 503,
+  unavailable: 503,
+};
+
+class BadRequest extends Error {}
+
+interface Parts {
+  config: Config;
+  desk: Desk;
+  faucet: Faucet | undefined;
+  log: Log;
+}
+
+type Handler = (parts: Parts, input: { body: unknown; last: string }) => Promise<unknown> | unknown;
+
+const ROUTES: Record<string, Handler> = {
+  "GET /healthz": () => ({ alive: true }),
+  "GET /readyz": ({ desk }) => {
+    desk.requireReady();
+    return { ready: true };
+  },
+  "GET /v1/status": ({ config, desk }) => ({
+    network: config.networkName,
+    openings: desk.availability(),
+    sponsor: config.sponsor.publicKey(),
+  }),
+  "GET /v1/terms": ({ config }) => config.terms,
+  "POST /v1/offers": ({ desk }, { body }) => {
+    const input = parse(offerBody, body);
+    return desk.offer(input.address, input.kind, input.permitVersion);
+  },
+  "POST /v1/addresses": ({ desk }, { body }) => {
+    const input = parse(acceptBody, body);
+    return desk.accept(input.offerId, input.address, input.signatures);
+  },
+  "GET /v1/addresses/:address": ({ desk }, { last }) => desk.status(parse(address, last)),
+  "POST /v1/test-payments": ({ faucet }, { body }) => {
+    if (!faucet) throw new BowrnError("not_allowed", { detail: "no test money here" });
+    return faucet.send(parse(testPaymentBody, body).address);
+  },
+};
+
+export function createApi(parts: Parts): Server {
+  const server = createServer((request, response) => void answer(parts, request, response));
+  server.requestTimeout = 10_000;
+  server.headersTimeout = 5_000;
+  return server;
+}
+
+async function answer(parts: Parts, request: IncomingMessage, response: ServerResponse) {
+  const id = crypto.randomUUID();
+  allowOrigin(response, parts.config.webOrigin);
+  response.setHeader("cache-control", "no-store");
+  response.setHeader("x-content-type-options", "nosniff");
+  response.setHeader("x-request-id", id);
+  if (request.method === "OPTIONS") return response.writeHead(204).end();
+
+  const path = (request.url ?? "/").split("?")[0] ?? "/";
+  const last = path.split("/").at(-1) ?? "";
+  const name = `${request.method} ${path.replace(/^(\/v1\/addresses)\/[^/]+$/, "$1/:address")}`;
+  const handler = Object.hasOwn(ROUTES, name) ? ROUTES[name] : undefined;
+  if (!handler) return reply(response, 404, { code: "no_route", message: "There is nothing here." });
+  try {
+    const body = request.method === "POST" ? await readBody(request) : undefined;
+    reply(response, 200, await handler(parts, { body, last }));
+  } catch (error) {
+    const { status, code, message } = describe(error);
+    // Only the route is logged: the path of a status request contains an address.
+    if (status >= 500) parts.log("request.failed", { id, route: name, code, reason: reasonOf(error) });
+    reply(response, name === "GET /readyz" ? 503 : status, { code, message, requestId: id });
+  }
+}
+
+function describe(error: unknown): { status: number; code: string; message: string } {
+  if (error instanceof BadRequest) return { status: 400, code: "bad_request", message: error.message };
+  if (error instanceof BowrnError) {
+    return { status: STATUS[error.code] ?? 500, code: error.code, message: error.message };
+  }
+  return { status: 500, code: "internal", message: "Something went wrong here. Try again." };
+}
+
+function parse<T extends z.ZodType>(shape: T, value: unknown): z.infer<T> {
+  const parsed = shape.safeParse(value);
+  if (!parsed.success) throw new BadRequest(z.prettifyError(parsed.error));
+  return parsed.data;
+}
+
+async function readBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new BadRequest("The request is too large.");
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new BadRequest("The body is not JSON.");
+  }
+}
+
+function allowOrigin(response: ServerResponse, origin: string | undefined) {
+  if (!origin) return;
+  response.setHeader("access-control-allow-origin", origin);
+  response.setHeader("access-control-allow-headers", "content-type");
+  response.setHeader("access-control-max-age", "600");
+  response.setHeader("vary", "origin");
+}
+
+function reply(response: ServerResponse, status: number, body: unknown) {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
+}

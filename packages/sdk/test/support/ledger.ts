@@ -9,7 +9,10 @@ interface State {
   sequenceTime: number;
   xlm: bigint;
   usdc?: { balance: bigint; limit: bigint; authorized: boolean };
+  /** Entries whose reserve the sponsor covers. */
   sponsored: number;
+  sponsor?: string;
+  otherEntries: number;
   memoRequired: boolean;
 }
 
@@ -18,7 +21,6 @@ export type Loss = "before" | "after";
 
 const RESERVE = 5_000_000n;
 const NO_LIMIT = toUnits("922337203685.4775807");
-const LEDGER_SECONDS = 5;
 const FIRST_LEDGER = 1_000;
 
 /** Stops a transaction with the code Stellar would give. */
@@ -34,8 +36,21 @@ export class FakeLedger implements Ledger {
   submissions = 0;
   #accounts = new Map<string, State>();
   readonly #results = new Map<string, boolean>();
+  /** XLM each closing paid to its sponsor, by transaction hash. */
+  readonly merged = new Map<string, bigint>();
+  readonly mergedInto = new Map<string, string>();
+  /** Called while a closing is being applied, for something that lands just before it. */
+  onMerge: (address: string) => void = () => undefined;
+  /** XLM set aside for addresses that no longer exist. */
+  readonly setAside: { address: string; amount: string }[] = [];
   readonly #start = Date.now() / 1000;
+  readonly #ledgerSeconds: number;
   #skipped = 0;
+  #current = "";
+
+  constructor({ ledgerSeconds = 5 } = {}) {
+    this.#ledgerSeconds = ledgerSeconds;
+  }
 
   /** Moves the network's clock, not the client's. */
   skip(seconds: number) {
@@ -51,6 +66,7 @@ export class FakeLedger implements Ledger {
         usdc: { balance: toUnits(usdc), limit: limit ? toUnits(limit) : NO_LIMIT, authorized },
       }),
       sponsored: 0,
+      otherEntries: 0,
       memoRequired,
     });
   }
@@ -62,6 +78,28 @@ export class FakeLedger implements Ledger {
     line.balance += toUnits(amount);
   }
 
+  /** XLM that arrives from outside. */
+  giveXlm(address: string, amount: string) {
+    this.#need(address, "op_no_destination").xlm += toUnits(amount);
+  }
+
+  setAuthorized(address: string, authorized: boolean) {
+    const line = this.#need(address, "op_no_destination").usdc;
+    if (line) line.authorized = authorized;
+  }
+
+  setLimit(address: string, limit: string) {
+    const line = this.#need(address, "op_no_destination").usdc;
+    if (line) line.limit = toUnits(limit);
+  }
+
+  /** Addresses whose reserve this sponsor covers. */
+  coveredBy(sponsor: string): string[] {
+    return [...this.#accounts].flatMap(([address, state]) =>
+      state.sponsored > 0 && state.sponsor === sponsor ? [address] : [],
+    );
+  }
+
   async latest() {
     return { sequence: this.#sequence(), closedAt: this.#closedAt() };
   }
@@ -69,7 +107,7 @@ export class FakeLedger implements Ledger {
   async account(address: string): Promise<LedgerAccount | undefined> {
     const state = this.#accounts.get(address);
     if (!state) return undefined;
-    const { sequence, xlm, usdc, sponsored, memoRequired } = state;
+    const { sequence, xlm, usdc, sponsored, otherEntries, memoRequired } = state;
     const spendable = xlm - reserveOf(state);
     return {
       sequence: sequence.toString(),
@@ -80,10 +118,12 @@ export class FakeLedger implements Ledger {
           balance: usdc.balance,
           spendable: usdc.balance,
           room: usdc.limit - usdc.balance,
+          limit: usdc.limit,
           authorized: usdc.authorized,
         },
       }),
       sponsoredEntries: sponsored,
+      otherEntries,
       memoRequired,
     };
   }
@@ -115,6 +155,7 @@ export class FakeLedger implements Ledger {
     } catch (error) {
       return { outcome: "rejected", codes: [codeOf(error)] };
     }
+    this.#current = toHex(inner.hash());
     const before = structuredClone(this.#accounts);
     try {
       for (const operation of inner.operations) this.#run(operation, inner.source);
@@ -169,10 +210,17 @@ export class FakeLedger implements Ledger {
       case "createAccount":
         refuseIf(this.#accounts.has(operation.destination), "op_already_exists");
         this.fund(operation.destination, { xlm: operation.startingBalance });
-        this.#need(operation.destination, "").sponsored = 2;
+        Object.assign(this.#need(operation.destination, ""), { sponsored: 2, sponsor: address });
         return;
       case "changeTrust":
         return changeTrust(state, toUnits(operation.limit));
+      case "accountMerge":
+        return this.#merge(address, state, operation.destination);
+      case "createClaimableBalance":
+        refuseIf(state.xlm < toUnits(operation.amount), "op_underfunded");
+        state.xlm -= toUnits(operation.amount);
+        this.setAside.push({ address: operation.claimants[0]?.destination ?? "", amount: operation.amount });
+        return;
       case "bumpSequence":
         if (BigInt(operation.bumpTo) > state.sequence) this.#setSequence(state, BigInt(operation.bumpTo));
         return;
@@ -187,6 +235,16 @@ export class FakeLedger implements Ledger {
       default:
         throw new Error(`The fake ledger has no ${operation.type}.`);
     }
+  }
+
+  #merge(address: string, state: State, destination: string) {
+    refuseIf(state.usdc !== undefined || state.otherEntries > 0, "op_has_sub_entries");
+    refuseIf(state.sequence >= BigInt(this.#sequence()) << 32n, "op_seq_num_too_far");
+    this.onMerge(address);
+    this.#need(destination, "op_no_account").xlm += state.xlm;
+    this.merged.set(this.#current, state.xlm);
+    this.mergedInto.set(this.#current, destination);
+    this.#accounts.delete(address);
   }
 
   #pay(from: State, operation: Extract<OperationRecord, { type: "payment" }>) {
@@ -217,11 +275,11 @@ export class FakeLedger implements Ledger {
   }
 
   #sequence() {
-    return FIRST_LEDGER + Math.floor((Date.now() / 1000 + this.#skipped - this.#start) / LEDGER_SECONDS);
+    return FIRST_LEDGER + Math.floor((Date.now() / 1000 + this.#skipped - this.#start) / this.#ledgerSeconds);
   }
 
   #closedAt() {
-    return Math.floor(this.#start + (this.#sequence() - FIRST_LEDGER) * LEDGER_SECONDS);
+    return Math.floor(this.#start + (this.#sequence() - FIRST_LEDGER) * this.#ledgerSeconds);
   }
 }
 
@@ -242,10 +300,16 @@ function changeTrust(state: State, limit: bigint) {
     return;
   }
   refuseIf(limit < state.usdc.balance, "op_invalid_limit");
+  if (limit === 0n) {
+    state.sponsored -= state.sponsored > 0 ? 1 : 0;
+    delete state.usdc;
+    return;
+  }
   state.usdc.limit = limit;
 }
 
-const reserveOf = ({ usdc, sponsored }: State) => BigInt(2 + (usdc ? 1 : 0) - sponsored) * RESERVE;
+const reserveOf = ({ usdc, sponsored, otherEntries }: State) =>
+  BigInt(2 + (usdc ? 1 : 0) + otherEntries - sponsored) * RESERVE;
 
 function accountOf(address: string): string {
   if (!StrKey.isValidMed25519PublicKey(address)) return address;

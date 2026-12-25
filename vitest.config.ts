@@ -1,3 +1,9 @@
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({ test: { include: ["packages/*/test/**/*.test.ts"] } });
+const conditions = ["bowrn-source"];
+
+export default defineConfig({
+  resolve: { conditions },
+  ssr: { resolve: { conditions } },
+  test: { include: ["{packages,apps}/*/test/**/*.test.ts"], testTimeout: 30_000 },
+});
