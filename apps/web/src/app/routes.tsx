@@ -7,6 +7,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router";
 import { SessionProvider } from "../session/SessionProvider.tsx";
 import { useSession, useSignedIn } from "../session/session.ts";
 import { useSignOut } from "../session/useSignOut.ts";
+import { PAGES } from "../site/pages.ts";
 import { Answers, HELP } from "../ui/Answers.tsx";
 import type { Pose } from "../ui/letterbox/Letterbox.tsx";
 import { config } from "../wallet/config.ts";
@@ -182,10 +183,34 @@ function watchConnection(onChange: () => void) {
   };
 }
 
+/** What the browser's tab and its history call each page. */
+const TITLES: Record<string, string> = {
+  "/app/signin": "Sign in",
+  "/app/agree": "Open your address",
+  "/app/receive": "Receive",
+  "/app/receive/exchange": "From an exchange",
+  "/app/send": "Send",
+  "/app/send/review": "Check your payment",
+  "/app/send/result": "Payment",
+  "/app/activity": "Activity",
+  "/app/settings": "Settings",
+  "/app/settings/key": "Export your key",
+  "/app/settings/help": "Help",
+};
+
 /** Another page starts at its top, and the keyboard and the screen reader start at its title. */
 function usePageStart() {
   const { pathname } = useLocation();
   const shown = useRef(pathname);
+  useEffect(() => {
+    document.title = `${TITLES[pathname] ?? "Wallet"} · bowrn`;
+  }, [pathname]);
+  useEffect(
+    () => () => {
+      document.title = PAGES["/"].title;
+    },
+    [],
+  );
   useEffect(() => {
     if (shown.current === pathname) return;
     shown.current = pathname;

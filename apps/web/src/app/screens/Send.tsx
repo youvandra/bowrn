@@ -5,6 +5,7 @@ import {
   ClipboardX,
   Coins,
   Fuel,
+  History,
   Send,
   StickyNote,
   TriangleAlert,
@@ -12,7 +13,7 @@ import {
   UserPlus,
   Wallet,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FullAddress } from "../../ui/Address.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Facts } from "../../ui/Facts.tsx";
@@ -55,8 +56,19 @@ export function SendScreen({
   const [draft, setDraft] = useState(initial);
   const [wantsMemo, setWantsMemo] = useState(initial.memo !== "");
   const hasMemo = wantsMemo || errors.memo !== undefined;
+  const form = useRef<HTMLFormElement>(null);
+  const isAsked = useRef(false);
+  // The answer to Review can take a moment. What it found wrong is where to go on, until something else is typed.
+  useEffect(() => {
+    if (!isAsked.current || Object.values(errors).every((error) => error === undefined)) return;
+    isAsked.current = false;
+    form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [errors]);
   // What was wrong with a field is over as soon as it changes.
   const change = (part: Partial<Draft>) => {
+    isAsked.current = false;
+    // A memo that was asked for stays open, also once its error is gone.
+    if (hasMemo) setWantsMemo(true);
     setDraft((before) => ({ ...before, ...part }));
     const left = Object.entries(errors).filter(([field]) => !(field in part));
     onErrors(Object.fromEntries(left));
@@ -79,10 +91,12 @@ export function SendScreen({
   };
   return (
     <form
+      ref={form}
       noValidate
       className="flex flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
+        isAsked.current = true;
         onReview(draft);
       }}
     >
@@ -164,8 +178,17 @@ export function SendScreen({
   );
 }
 
-/** Whether this address is known. A lookalike comes with the one it could be mistaken for. */
-export type Receiver = { is: "known" | "new" } | { is: "lookalike"; known: string };
+/**
+ * Whether this address is known. A lookalike comes with the one it could be mistaken for. Without the past payments
+ * nobody can say: they are still being read, or they could not be.
+ */
+export type Receiver = { is: "known" | "new" | "reading" | "unread" } | { is: "lookalike"; known: string };
+
+const RECEIVERS = {
+  known: [UserCheck, "You have paid this address before"],
+  new: [UserPlus, "You have never paid this address"],
+  reading: [History, "Comparing it with your past payments"],
+} as const;
 
 function ReceiverPanel({ to, receiver }: { to: string; receiver: Receiver }) {
   if (receiver.is === "lookalike") {
@@ -179,13 +202,21 @@ function ReceiverPanel({ to, receiver }: { to: string; receiver: Receiver }) {
       </Notice>
     );
   }
-  const isKnown = receiver.is === "known";
-  const Icon = isKnown ? UserCheck : UserPlus;
+  if (receiver.is === "unread") {
+    return (
+      <Notice icon={TriangleAlert} title="Compare every group yourself" className="mb-6">
+        Your past payments can’t be read right now, so nobody checked for a lookalike address.
+        <span className="mt-4 block text-ink-2">You are paying</span>
+        <FullAddress address={to} />
+      </Notice>
+    );
+  }
+  const [Icon, text] = RECEIVERS[receiver.is];
   return (
     <Panel className="mb-6">
       <h2 className="mb-2 flex items-center gap-2 text-ink-2 text-note">
-        <Icon className={`size-5 shrink-0 ${isKnown ? "text-green" : ""}`} aria-hidden />
-        {isKnown ? "You have paid this address before" : "You have never paid this address"}
+        <Icon className={`size-5 shrink-0 ${receiver.is === "known" ? "text-green" : ""}`} aria-hidden />
+        {text}
       </h2>
       <FullAddress address={to} />
     </Panel>

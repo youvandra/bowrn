@@ -33,7 +33,7 @@ export function SendPages({ status }: { status: AddressStatus }) {
   const bowrn = useBowrn();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { data: transfers = [] } = useHistory(address);
+  const history = useHistory(address);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [request, setRequest] = useState<PaymentRequest>();
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -52,10 +52,6 @@ export function SendPages({ status }: { status: AddressStatus }) {
 
   const check = useMutation({
     mutationFn: async (wanted: PaymentRequest) => (await connect()).checkPayment(wanted),
-    onSuccess: (_, wanted) => {
-      setRequest(wanted);
-      navigate("/app/send/review");
-    },
     onError: (error) => {
       const field = fieldOf(error);
       if (field) setErrors({ [field]: explain(error).title });
@@ -94,7 +90,15 @@ export function SendPages({ status }: { status: AddressStatus }) {
     const found = { to: problemOf("to", typed, usdc), amount: problemOf("amount", typed, usdc) };
     setErrors(found);
     const wanted = readDraft(typed);
-    if (wanted && !found.to && !found.amount) check.mutate(wanted);
+    if (wanted && !found.to && !found.amount) {
+      check.mutate(wanted, {
+        // Given here and not above, so it does not pull back someone who has left the page.
+        onSuccess: () => {
+          setRequest(wanted);
+          navigate("/app/send/review");
+        },
+      });
+    }
   };
   const isOpen = current?.outcome === "unknown" || current?.outcome === "sending";
   const unlessOpen = (page: React.ReactNode) => (isOpen ? <Navigate to={RESULT} replace /> : page);
@@ -122,7 +126,7 @@ export function SendPages({ status }: { status: AddressStatus }) {
             <ReviewScreen
               request={request}
               left={leftAfter(usdc, request.amount)}
-              receiver={receiverOf(request.to, transfers)}
+              receiver={receiverOf(request.to, history)}
               isBusy={payment.isPending}
               notice={<FailureNotice error={payment.error} />}
               onSend={() => payment.mutate(request)}
@@ -159,7 +163,11 @@ function leftAfter(balance: string, amount: string): string {
 const ends = (address: string) => address.slice(0, 4) + address.slice(-4);
 
 /** Thieves send dust from addresses that begin and end like one you know, and hope it gets copied. */
-function receiverOf(to: string, transfers: Transfer[]): Receiver {
+function receiverOf(
+  to: string,
+  { data: transfers, isError }: { data: Transfer[] | undefined; isError: boolean },
+): Receiver {
+  if (!transfers) return { is: isError ? "unread" : "reading" };
   if (transfers.some(({ direction, other }) => direction === "out" && other === to)) return { is: "known" };
   const twin = transfers.find(({ other }) => other !== to && ends(other) === ends(to));
   return twin ? { is: "lookalike", known: twin.other } : { is: "new" };

@@ -74,7 +74,7 @@ const SCREENS: Record<string, Screen> = {
   loading: { path: "/app", world: { status: "silent" }, shows: "Loading your wallet" },
   down: { path: "/app", world: { status: "down" }, shows: "can’t load right now" },
   receive: { path: "/app/receive", shows: "From an Exchange" },
-  exchange: { path: "/app/receive/exchange", shows: "Some exchanges call it XLM" },
+  exchange: { path: "/app/receive/exchange", shows: "Not with real USDC yet" },
   send: { path: "/app/send", shows: "19.75 available" },
   "send-errors": {
     path: "/app/send",
@@ -96,6 +96,12 @@ const SCREENS: Record<string, Screen> = {
     path: "/app/send",
     world: { paidFrom: twinOf(shop) },
     shows: "This is not the address you know",
+    act: (page) => fillPayment(page, shop),
+  },
+  "receiver-unread": {
+    path: "/app/send",
+    world: { history: "down" },
+    shows: "Compare every group yourself",
     act: (page) => fillPayment(page, shop),
   },
   activity: { path: "/app/activity", shows: "Received" },

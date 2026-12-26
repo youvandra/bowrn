@@ -202,13 +202,19 @@ test.concurrent("mainnet needs a sign-in, a price limit, copies and a monitor", 
   const { env, folder } = await createWorld({}, { onTestFinished });
   const { storage, settings } = await createStorage(folder);
   onTestFinished(() => storage.stop());
-  const outside = { ...settings, BOWRN_PULSE_URL: "https://example.com/id" };
+  const outside = {
+    ...settings,
+    BOWRN_PULSE_URL: "https://example.com/id",
+    BOWRN_ALARM_URL: "https://example.com/alarm",
+  };
   const { BOWRN_FAUCET_KEY_FILE: _, ...mainnet } = { ...env, ...outside, BOWRN_NETWORK: "mainnet" };
   const read = (change: Record<string, string>) => () => readConfig({ ...mainnet, ...change });
   expect(read({})).toThrow(/needs a sign-in/);
   expect(read({ ...WITH_SIGN_IN, BOWRN_MAX_COST: "off" })).toThrow(/MAX_COST/);
   expect(read({ ...WITH_SIGN_IN, BOWRN_FAUCET_KEY_FILE: "x" })).toThrow(/no test money/);
-  expect(read({ ...WITH_SIGN_IN, BOWRN_PULSE_URL: "" })).toThrow(/has to hear/);
+  expect(read({ ...WITH_SIGN_IN, BOWRN_PULSE_URL: "", BOWRN_ALARM_URL: "" })).toThrow(/has to hear/);
+  expect(read({ ...WITH_SIGN_IN, BOWRN_ALARM_URL: "" })).toThrow(/belong together/);
+  expect(read({ ...WITH_SIGN_IN, BOWRN_ALARM_URL: "https://example.com/id/" })).toThrow(/two checks/);
   const noCopies = { BOWRN_BACKUP_URL: "", BOWRN_BACKUP_KEY_FILE: "", BOWRN_BACKUP_RECIPIENT: "" };
   expect(read({ ...WITH_SIGN_IN, ...noCopies })).toThrow(/copies outside/);
   expect(read({ BOWRN_PRIVY_APP_ID: "x" })).toThrow(/belong together/);

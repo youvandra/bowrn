@@ -84,6 +84,11 @@ test.concurrent("refuses to start with the wrong setup", async ({ onTestFinished
     webOrigin: undefined,
     maxCost: "0.23",
   });
+  // One network address may open 20 a day on the testnet, which must not be all there are.
+  const empty = { BOWRN_OPENINGS_PER_DAY: "", BOWRN_MAX_PER_DAY: "", BOWRN_MAX_OPEN: "" };
+  const { limits, maxPerDay, maxOpen } = read(empty)();
+  expect(maxPerDay).toBeGreaterThanOrEqual(10 * limits.openingsPerDay);
+  expect(maxOpen).toBeGreaterThan(maxPerDay);
   await chmod(join(folder, "sponsor"), 0o644);
   expect(read({})).toThrow(/Other users can read/);
 });

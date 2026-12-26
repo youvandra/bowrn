@@ -54,4 +54,4 @@ Limits for one network address: 120 requests a minute, 40 offers an hour, 3 open
 
 Never delete the database. It holds the only permits that bring a reserve back.
 
-With the `BOWRN_BACKUP_` settings, an encrypted copy leaves the server before each opening and once an hour. While copies fail nothing opens, but deposits are still settled. With `BOWRN_PULSE_URL`, a monitor hears from the service every minute, and hears the names of its alarms. Mainnet refuses to start without both. [deploy/README.md](../../deploy/README.md) covers the server, a lost database and a hacked website.
+With the `BOWRN_BACKUP_` settings, an encrypted copy leaves the server before each opening and once an hour. While copies fail nothing opens, but deposits are still settled. With `BOWRN_PULSE_URL` and `BOWRN_ALARM_URL`, a monitor hears from the service every minute, and a second check hears the names of its alarms. Mainnet refuses to start without both. [deploy/README.md](../../deploy/README.md) covers the server, a lost database and a hacked website.

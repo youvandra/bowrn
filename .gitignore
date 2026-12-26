@@ -8,6 +8,7 @@ next-env.d.ts
 
 # secrets and live data
 .env*
+*.env
 !.env.example
 *.pem
 *.key

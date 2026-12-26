@@ -93,6 +93,10 @@ export interface World {
   refusal: { code: string; retryAfter?: number };
   /** Whether Stellar answers with the payments of an address. */
   history: "there" | "down";
+  /** An address that answers a payment without a memo with a refusal. */
+  needsMemo?: boolean;
+  /** How long Stellar takes to describe the receiver, in milliseconds. */
+  delay?: number;
   /** Who sent the first deposit. The shop, if nothing else is said. */
   paidFrom?: string;
   /** What happens to a payment that is sent. */
@@ -145,7 +149,13 @@ function answerStellar(route: Route, world: World) {
   if (path === `/accounts/${address}/payments`)
     return json(route, { _embedded: { records: paymentsOf(world) } });
   if (path === `/accounts/${address}`) return json(route, account(address, "19.7500000"));
-  if (path === `/accounts/${shop}`) return json(route, account(shop, "0.0000000"));
+  if (path === `/accounts/${shop}`) {
+    const answer = {
+      ...account(shop, "0.0000000"),
+      data_attr: world.needsMemo ? { "config.memo_required": "MQ==" } : {},
+    };
+    return new Promise((resolve) => setTimeout(resolve, world.delay ?? 0)).then(() => json(route, answer));
+  }
   if (request.method() === "POST") {
     if (world.payment === "lost") return route.abort();
     world.sent.push(request.postData() ?? "");

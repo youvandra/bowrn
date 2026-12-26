@@ -29,7 +29,7 @@ export async function startService(
   const chain = horizonChain(config.network);
   const backup = config.backup && new Backup(config.backup, config.database, store, log);
   const desk = new Desk({ config, store, chain, backup, log });
-  const pulse = config.pulseUrl ? new Pulse(config.pulseUrl, store, log) : undefined;
+  const pulse = config.monitor ? new Pulse(config.monitor, store, log) : undefined;
   const faucet =
     config.faucet && new Faucet({ key: config.faucet, network: config.network, ledger: chain, store, log });
   const server = createApi({ config, access: new Access(config, store), desk, faucet, log });

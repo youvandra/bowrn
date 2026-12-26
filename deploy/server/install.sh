@@ -6,6 +6,8 @@ network=${1:?Name testnet or mainnet.}
 archive=${2:?Name the release.}
 case $network in testnet | mainnet) ;; *) echo "Name testnet or mainnet." >&2; exit 1 ;; esac
 
+[ -f "$archive" ] || { echo "$archive is not there." >&2; exit 1; }
+
 home=/srv/bowrn/$network
 name=$(basename "$archive" .tgz)
 release=$home/releases/$name
@@ -25,7 +27,9 @@ ready() {
   done 2>/dev/null
 }
 
-[ ! -e "$release" ] || { echo "$release exists already." >&2; exit 1; }
+[ "$release" != "$before" ] || { echo "$name is in place already." >&2; exit 1; }
+# Left behind by an install that failed. Nothing runs from it.
+rm -rf "$release"
 mkdir -p "$release"
 tar -xzf "$archive" -C "$release" --no-same-owner
 chmod -R a+rX,go-w "$release"

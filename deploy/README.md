@@ -12,8 +12,8 @@ One Linux server with systemd, Caddy and Node 22.18 or newer. Each network has i
 ## Set up once
 
 1. **Backup key.** On your own computer, with [age](https://age-encryption.org) installed, run `age-keygen -o bowrn-backup.txt`. Keep that file in your password manager. Only the line that starts with `age1` goes to the server.
-2. **Storage.** A private S3 bucket with versioning on, and a rule that deletes files after 30 days. Its access key may do `s3:PutObject` in one folder and nothing else, so a thief on the server can neither read nor delete a copy.
-3. **Monitor.** A check on [Healthchecks.io](https://healthchecks.io) with a period of 1 minute and a grace time of 5 minutes. It calls you on silence and on every new alarm. Add a second monitor elsewhere for the website itself.
+2. **Storage.** A private S3 bucket with versioning on, and a lifecycle rule for the whole bucket that does three things: expire current versions after 29 days, permanently delete noncurrent versions after 1 day, and delete expired delete markers. The first alone deletes nothing in a bucket with versions, and the website promises that copies are gone after 30 days. Its access key may do `s3:PutObject` in one folder and nothing else, so a thief on the server can neither read nor delete a copy.
+3. **Monitor.** Two checks on [Healthchecks.io](https://healthchecks.io), each with a period of 1 minute and a grace time of 5 minutes. `BOWRN_PULSE_URL` calls you on silence, and `BOWRN_ALARM_URL` on every new alarm. They are two because a check that is already down does not call again. Add a second monitor elsewhere for the website itself.
 4. **Server.** As root:
 
    ```bash
@@ -29,7 +29,7 @@ One Linux server with systemd, Caddy and Node 22.18 or newer. Each network has i
 
 ## Release
 
-On your computer, from a clean commit. The settings file holds the `VITE_` values of [`apps/web/.env.example`](../apps/web/.env.example), with `https://bowrn.youvan.dev/api` as the service.
+On your computer, from a clean commit. Git ignores files that end in `.env`. The settings file holds the `VITE_` values of [`apps/web/.env.example`](../apps/web/.env.example), with `https://bowrn.youvan.dev/api` as the service.
 
 ```bash
 npm run release -- web.testnet.env
@@ -41,7 +41,7 @@ Copy the file it names to the server, with `server/install.sh`. As root:
 sh install.sh testnet bowrn-testnet-0123456789.tgz
 ```
 
-It goes back to the release before when the new one is not ready within a minute. The first time it only puts the release in place, and tells you to create the database and start the service.
+It goes back to the release before when the new one is not ready within a minute. Once the cause is gone, run the same command again. The first time it only puts the release in place, and tells you to create the database and start the service.
 
 ## When something is wrong
 

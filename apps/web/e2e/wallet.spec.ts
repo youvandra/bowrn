@@ -335,6 +335,70 @@ test("a wrong field says so before the review, and only until it is changed", as
   await expect(page.getByRole("heading", { name: "Check your payment" })).toBeVisible();
 });
 
+test("a memo that is asked for can be typed to its end", async ({ page }) => {
+  await createWorld(page, { needsMemo: true });
+  await page.goto("/app/send");
+  await page.getByLabel("To", { exact: true }).fill(shop);
+  await page.getByLabel("Amount in USDC").fill("8");
+  await page.getByRole("button", { name: "Review" }).click();
+  const memo = page.getByLabel("Memo", { exact: true });
+  await expect(memo).toBeFocused();
+  await page.keyboard.type("12345");
+  await expect(memo).toHaveValue("12345");
+  await memo.fill("");
+  await memo.fill("12345");
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("definition").filter({ hasText: "12345" })).toBeVisible();
+});
+
+test("Review leads to the first field that is wrong", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/send");
+  const review = page.getByRole("button", { name: "Review" });
+  await review.click();
+  await expect(page.getByLabel("To", { exact: true })).toBeFocused();
+  await page.keyboard.insertText(shop);
+  await review.click();
+  await expect(page.getByLabel("Amount in USDC")).toBeFocused();
+});
+
+test("leaving Send while it checks is final", async ({ page }) => {
+  await createWorld(page, { delay: 1_500 });
+  await page.goto("/app/send");
+  await page.getByLabel("To", { exact: true }).fill(shop);
+  await page.getByLabel("Amount in USDC").fill("8");
+  const answer = page.waitForResponse((response) => response.url().endsWith(`/accounts/${shop}`));
+  await page.getByRole("button", { name: "Review" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
+  await answer;
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test("the tab names the page, and the test money button stays visible under the pointer", async ({
+  page,
+}) => {
+  await createWorld(page, { status: STATES.waiting });
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open App" }).click();
+  await expect(page).toHaveTitle("Wallet · bowrn");
+  const button = page.getByRole("button", { name: "Get 5 Test USDC" });
+  await button.hover();
+  const colors = () =>
+    button.evaluate((element) =>
+      [element, document.documentElement].map((one) => getComputedStyle(one).backgroundColor),
+    );
+  await page.waitForTimeout(300);
+  const [under, ground] = await colors();
+  expect(under).not.toBe(ground);
+  await page.getByRole("link", { name: "Receive", exact: true }).click();
+  await expect(page).toHaveTitle("Receive · bowrn");
+  await page.goBack();
+  await expect(page).toHaveTitle("Wallet · bowrn");
+  await page.goBack();
+  await expect(page).toHaveTitle(/born open/);
+});
+
 test("nothing typed is asked for in words of our own", async ({ page }) => {
   await createWorld(page);
   await page.goto("/app/send");

@@ -111,26 +111,33 @@ test.concurrent("a monitor outside hears that it works, each new alarm, and sile
   const world = await createWorld(PATIENT, { onTestFinished });
   const monitor = new Outside();
   onTestFinished(() => monitor.stop());
-  Object.assign(world.env, { BOWRN_PULSE_URL: `${await monitor.start()}/id/` });
-  const heard = () => monitor.received.map(({ path, body }) => [path, body.toString().split("\nRun")[0]]);
+  const url = await monitor.start();
+  Object.assign(world.env, { BOWRN_PULSE_URL: `${url}/id/`, BOWRN_ALARM_URL: `${url}/alarm/` });
+  const heard = (check: string) =>
+    monitor.received
+      .filter(({ path }) => path.startsWith(check))
+      .map(({ path, body }) => [path, body.toString().split("\nRun")[0]]);
   await world.start();
-  await until(() => heard().length === 1);
+  await until(() => heard("/alarm").length === 1);
   const raise = (key: string) => world.look((store) => store.raise(key, "with a hash", 1));
   raise("first");
-  await until(() => heard().length === 2);
+  await until(() => heard("/alarm").length === 2);
   raise("second");
-  await until(() => heard().length === 4);
-  expect(heard()).toEqual([
-    ["/id", ""],
-    ["/id/fail", "first"],
-    ["/id", ""],
-    ["/id/fail", "first\nsecond"],
+  await until(() => heard("/alarm").length === 4);
+  expect(heard("/alarm")).toEqual([
+    ["/alarm", ""],
+    ["/alarm/fail", "first"],
+    ["/alarm", ""],
+    ["/alarm/fail", "first\nsecond"],
   ]);
+  // The check that listens for silence never turns bad because of an alarm, or it could not call any more.
+  expect(new Set(heard("/id").map(([path]) => path))).toEqual(new Set(["/id"]));
+  const before = monitor.received.length;
   world.horizon.down = true;
   await until(() => world.lines.some((line) => line.includes("cycle.failed")));
   raise("third");
   await new Promise((resolve) => setTimeout(resolve, 500));
-  expect(heard()).toHaveLength(4);
+  expect(monitor.received).toHaveLength(before);
 });
 
 test.concurrent("a deposit that cannot be settled raises an alarm", async ({ onTestFinished }) => {

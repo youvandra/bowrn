@@ -40,13 +40,19 @@ const shape = z.object({
   BOWRN_BACKUP_RECIPIENT: z.string().min(1).optional(),
   /** A Healthchecks.io address. It hears from this service every minute, and calls the operator when it does not. */
   BOWRN_PULSE_URL: z.url().optional(),
+  /** A second one for alarms. One that already reports trouble would not call again when the service goes silent. */
+  BOWRN_ALARM_URL: z.url().optional(),
   BOWRN_HORIZON: z.url().optional(),
   /** Where the price of XLM is read. Always mainnet, because test XLM has no price. */
   BOWRN_PRICE_HORIZON: z.url().default(MAINNET.horizon),
   BOWRN_HOST: z.string().default("127.0.0.1"),
   BOWRN_PORT: z.coerce.number().int().min(0).max(65_535).default(4100),
-  BOWRN_MAX_OPEN: count.default(50),
-  BOWRN_MAX_PER_DAY: count.default(20),
+  /**
+   * Places for everybody together. Left empty: 50 and 20 a day on mainnet, 1000 and 300 a day on the testnet, where
+   * XLM is free and nobody signs in, so that one network address cannot take them all.
+   */
+  BOWRN_MAX_OPEN: count.optional(),
+  BOWRN_MAX_PER_DAY: count.optional(),
   /** Openings stop while 1.6 XLM costs more than this many USDC. */
   BOWRN_MAX_COST: z.union([z.literal("off"), amount]).default("0.23"),
   /** Openings stop when the sponsor has less spare XLM than this. */
@@ -81,7 +87,7 @@ export interface Config {
   backup:
     | { url: string; recipient: string; credentials: { accessKeyId: string; secretAccessKey: string } }
     | undefined;
-  pulseUrl: string | undefined;
+  monitor: { pulseUrl: string; alarmUrl: string } | undefined;
   priceHorizon: string;
   host: string;
   port: number;
@@ -123,12 +129,12 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
       testPaymentsPerDay: values.BOWRN_TEST_PAYMENTS_PER_DAY,
     },
     backup: readBackup(values),
-    pulseUrl: values.BOWRN_PULSE_URL?.replace(/\/+$/, ""),
+    monitor: readMonitor(values),
     priceHorizon: values.BOWRN_PRICE_HORIZON,
     host: values.BOWRN_HOST,
     port: values.BOWRN_PORT,
-    maxOpen: values.BOWRN_MAX_OPEN,
-    maxPerDay: values.BOWRN_MAX_PER_DAY,
+    maxOpen: values.BOWRN_MAX_OPEN ?? (network === MAINNET ? 50 : 1000),
+    maxPerDay: values.BOWRN_MAX_PER_DAY ?? (network === MAINNET ? 20 : 300),
     maxCost: values.BOWRN_MAX_COST === "off" ? undefined : values.BOWRN_MAX_COST,
     xlmFloor: values.BOWRN_XLM_FLOOR,
     terms: {
@@ -181,6 +187,14 @@ function readBackup(values: Values): Config["backup"] {
   return { url: url.replace(/\/+$/, ""), recipient, credentials: { accessKeyId, secretAccessKey } };
 }
 
+function readMonitor({ BOWRN_PULSE_URL: pulse, BOWRN_ALARM_URL: alarm }: Values): Config["monitor"] {
+  if (!pulse && !alarm) return undefined;
+  if (!pulse || !alarm) throw new Error("BOWRN_PULSE_URL and BOWRN_ALARM_URL belong together.");
+  const [pulseUrl, alarmUrl] = [pulse.replace(/\/+$/, ""), alarm.replace(/\/+$/, "")];
+  if (pulseUrl === alarmUrl) throw new Error("BOWRN_PULSE_URL and BOWRN_ALARM_URL have to be two checks.");
+  return { pulseUrl, alarmUrl };
+}
+
 /** On mainnet a stranger could use up the sponsor's money, and XLM has a price. */
 function requireSafeForMainnet(values: Values) {
   const missing = [
@@ -188,7 +202,8 @@ function requireSafeForMainnet(values: Values) {
     values.BOWRN_MAX_COST === "off" && "BOWRN_MAX_COST cannot be off",
     values.BOWRN_WEB_ORIGIN === "*" && "BOWRN_WEB_ORIGIN has to name one website",
     !values.BOWRN_BACKUP_URL && "it needs copies outside the server, so set BOWRN_BACKUP_URL",
-    !values.BOWRN_PULSE_URL && "someone has to hear when it fails, so set BOWRN_PULSE_URL",
+    !values.BOWRN_PULSE_URL &&
+      "someone has to hear when it fails, so set BOWRN_PULSE_URL and BOWRN_ALARM_URL",
     values.BOWRN_FAUCET_KEY_FILE && "there is no test money, so remove BOWRN_FAUCET_KEY_FILE",
   ].filter(Boolean);
   if (missing.length > 0) throw new Error(`Mainnet is refused: ${missing.join("; ")}.`);
