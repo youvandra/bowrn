@@ -1,36 +1,95 @@
-const ANSWERS = [
-  [
-    "I lost access to my email",
-    "Recover your email account first: your sign-in is your email. If you exported your key, import it into another Stellar wallet. bowrn cannot see or reset it.",
-  ],
-  [
-    "My deposit has not arrived",
-    "Check three things at your exchange: the network was Stellar, the address matches group by group, and the withdrawal has left. An exchange can hold a withdrawal to a new address for a day or more.",
-  ],
-  ["I sent less than 0.25 USDC", "It waits in your address. Sending turns on when the total reaches 0.25."],
-  [
-    "My address is paused",
-    "No deposit came in 30 days. Restore it from your wallet, and it accepts deposits again.",
-  ],
-  [
-    "My address is closed",
-    "You owe nothing, and you can open the same address again. The network refused payments sent while it was closed, so ask your exchange about them.",
-  ],
-  [
-    "A payment has no answer yet",
-    "Open your wallet and choose Check It. The same payment is checked, so it cannot leave twice.",
-  ],
-  ["Someone asks for my key or code", "It is a thief. bowrn never asks for either."],
-] as const;
+import {
+  CircleHelp,
+  Coins,
+  Hourglass,
+  Lock,
+  type LucideIcon,
+  MailX,
+  Pause,
+  Plus,
+  ShieldAlert,
+  ShieldQuestion,
+  Wallet,
+} from "lucide-react";
 
-/** The same help on the website and inside the wallet. */
-export const Answers = () => (
-  <dl className="border-line border-b">
-    {ANSWERS.map(([problem, answer]) => (
-      <div key={problem} className="grid gap-1 border-line border-t py-4">
-        <dt className="font-medium">{problem}</dt>
-        <dd className="text-ink-2">{answer}</dd>
-      </div>
+export interface Answer {
+  icon: LucideIcon;
+  question: string;
+  answer: string;
+}
+
+/** What people want to know before they start. */
+export const FIRST_QUESTIONS: Answer[] = [
+  {
+    icon: Wallet,
+    question: "Who holds my USDC?",
+    answer:
+      "Your address does, on Stellar. bowrn covers its reserve and cannot send your USDC anywhere beyond the opening fee and the limits you agree to.",
+  },
+  {
+    icon: ShieldQuestion,
+    question: "Has it been audited?",
+    answer: "No. bowrn is a beta on the testnet, where USDC is free and worth nothing.",
+  },
+];
+
+/** What people ask when something is not as they expected. */
+export const HELP: Answer[] = [
+  {
+    icon: Hourglass,
+    question: "My deposit has not arrived",
+    answer:
+      "Check three things at your exchange: the network was Stellar, the address matches group by group, and the withdrawal has left. An exchange can hold a withdrawal to a new address for a day or more.",
+  },
+  {
+    icon: Coins,
+    question: "I sent less than 0.25 USDC",
+    answer: "It waits in your address. Send turns on when the total reaches 0.25.",
+  },
+  {
+    icon: CircleHelp,
+    question: "A payment has no answer yet",
+    answer: "Open your wallet and choose Check. The same payment is checked, so it cannot leave twice.",
+  },
+  {
+    icon: Pause,
+    question: "My address is paused",
+    answer: "No deposit came in 30 days. Restore it from your wallet, and it accepts deposits again.",
+  },
+  {
+    icon: Lock,
+    question: "My address is closed",
+    answer:
+      "You owe nothing, and you can open the same address again. The network refused payments sent while it was closed, so ask your exchange about them.",
+  },
+  {
+    icon: MailX,
+    question: "I lost access to my email",
+    answer:
+      "Recover your email account first: your sign-in is your email. If you exported your key, import it into another Stellar wallet. bowrn cannot see or reset it.",
+  },
+  {
+    icon: ShieldAlert,
+    question: "Someone asks for my key or code",
+    answer: "It is a thief. bowrn never asks for either.",
+  },
+];
+
+/** The same answers on the website and inside the wallet, opened one at a time. */
+export const Answers = ({ items }: { items: Answer[] }) => (
+  <div className="border-line border-b">
+    {items.map(({ icon: Icon, question, answer }) => (
+      <details key={question} name="answers" className="unfolds group border-line border-t">
+        <summary className="flex min-h-15 items-center gap-4 py-3 font-medium marker:content-none hover:text-green">
+          <Icon className="size-5 shrink-0 text-green" aria-hidden />
+          <span className="flex-1">{question}</span>
+          <Plus
+            className="size-5 shrink-0 text-ink-2 transition-transform duration-200 group-open:rotate-45"
+            aria-hidden
+          />
+        </summary>
+        <p className="max-w-[36em] pb-5 pl-9 text-ink-2">{answer}</p>
+      </details>
     ))}
-  </dl>
+  </div>
 );

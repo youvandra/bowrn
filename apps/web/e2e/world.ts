@@ -73,17 +73,11 @@ const account = (id: string, usdc: string) => ({
     },
   ],
 });
-const transfer = (
-  id: string,
-  at: string,
-  from: string,
-  to: string,
-  amount: string,
-  hash = id.padStart(64, "a"),
-) => ({
+const transfer = (id: string, at: string, from: string, to: string, amount: string, inner?: string) => ({
   id,
   type: "payment",
-  transaction_hash: hash,
+  transaction_hash: id.padStart(64, "a"),
+  transaction: inner ? { inner_transaction: { hash: inner } } : {},
   created_at: at,
   from,
   to,
@@ -92,9 +86,15 @@ const transfer = (
 });
 
 export interface World {
-  /** What the service answers for the address. Null: not opened. "down": no answer. */
-  status: AddressStatus | null | "down";
+  /** What the service answers for the address. Null: not opened. "down": no connection. "silent": still waiting. */
+  status: AddressStatus | null | "down" | "silent";
   openings: "accepting" | "full" | "paused";
+  /** How the service refuses a new address, and for how many seconds. */
+  refusal: { code: string; retryAfter?: number };
+  /** Whether Stellar answers with the payments of an address. */
+  history: "there" | "down";
+  /** Who sent the first deposit. The shop, if nothing else is said. */
+  paidFrom?: string;
   /** What happens to a payment that is sent. */
   payment: "applied" | "lost";
   /** Every payment that reached Stellar. */
@@ -108,6 +108,8 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
   const world: World = {
     status: STATES.active,
     openings: "accepting",
+    refusal: { code: "capacity_full" },
+    history: "there",
     payment: "applied",
     sent: [],
     ...given,
@@ -122,8 +124,10 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
     const path = new URL(route.request().url()).pathname.replace("/api/v1/", "");
     if (path === "status") return json(route, { openings: world.openings });
     if (path === "terms") return json(route, TERMS);
-    if (path === "offers") return json(route, { code: "capacity_full" }, 503);
+    if (path === "offers") return json(route, world.refusal, 503);
+    if (path === "test-payments") return json(route, world.refusal, 503);
     if (world.status === "down") return route.abort();
+    if (world.status === "silent") return undefined;
     return world.status ? json(route, world.status) : json(route, { code: "not_found" }, 404);
   });
   await page.route("**/api/readyz", (route) => json(route, { ready: true }));
@@ -137,6 +141,7 @@ function answerStellar(route: Route, world: World) {
   if (path === "/fee_stats") return json(route, { fee_charged: { p80: "100" } });
   if (path === "/ledgers")
     return json(route, { _embedded: { records: [{ sequence: 9, closed_at: new Date().toISOString() }] } });
+  if (path === `/accounts/${address}/payments` && world.history === "down") return route.abort();
   if (path === `/accounts/${address}/payments`)
     return json(route, { _embedded: { records: paymentsOf(world) } });
   if (path === `/accounts/${address}`) return json(route, account(address, "19.7500000"));
@@ -149,11 +154,11 @@ function answerStellar(route: Route, world: World) {
   return json(route, { status: 404 }, 404);
 }
 
-function paymentsOf({ status }: World) {
-  if (status === null || status === "down" || status.state !== "active") return [];
+function paymentsOf({ status, paidFrom = shop }: World) {
+  if (status === null || typeof status === "string" || status.state !== "active") return [];
   const sponsor = "GBNARFJKH5YXYDRLHFNWK64CTC7MGBENSFXYZX6A6OBXVEDF7ULBQZQP";
   return [
     transfer("2", "2026-12-26T09:41:00.000Z", address, sponsor, "0.2500000", hashOf("address.activated")),
-    transfer("1", "2026-12-26T09:40:55.000Z", shop, address, "20.0000000"),
+    transfer("1", "2026-12-26T09:40:55.000Z", paidFrom, address, "20.0000000"),
   ];
 }

@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { ERRORS } from "../../../packages/sdk/src/errors.ts";
 import { address, createWorld, STATES, shop } from "./world.ts";
 
 async function pay(page: Page, amount = "8") {
@@ -32,12 +33,45 @@ test("a payment without an answer survives a reload and is the only one that can
   await expect(page.getByRole("heading", { name: "Your payment has no answer yet" })).toBeVisible();
 
   world.payment = "applied";
-  await page.getByRole("button", { name: "Check Again" }).click();
+  await page.getByRole("button", { name: "Check" }).click();
   await expect(page.getByRole("heading", { name: "8.00 USDC sent" })).toBeVisible();
   expect(world.sent).toHaveLength(1);
   await page.goto("/app");
   await expect(page.getByText("19.75")).toBeVisible();
   await expect(page.getByText("has no answer yet")).toHaveCount(0);
+});
+
+test("a payment that is refused says so, and leaves the one before it alone", async ({ page }) => {
+  const world = await createWorld(page);
+  await pay(page);
+  await expect(page.getByRole("heading", { name: "8.00 USDC sent" })).toBeVisible();
+  await page.goBack();
+  await page.getByLabel("To", { exact: true }).fill(shop);
+  await page.getByLabel("Amount in USDC").fill("3");
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("button", { name: /^Send 3/ })).toBeVisible();
+  world.status = "down";
+  await page.getByRole("button", { name: /^Send 3/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "isn’t answering" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check your payment" })).toBeVisible();
+  expect(world.sent).toHaveLength(1);
+});
+
+test("starting in a second window keeps the key of the first", async ({ page, context }) => {
+  const second = await context.newPage();
+  for (const window of [page, second]) {
+    await createWorld(window, { status: null }, false);
+    await window.goto("/app");
+    await expect(window.getByRole("button", { name: "Start" })).toBeVisible();
+  }
+  const keyIn = () => page.evaluate(() => localStorage.getItem("bowrn.testnet-key"));
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByRole("heading", { name: "Open your address" })).toBeVisible();
+  const first = await keyIn();
+  expect(first).not.toBeNull();
+  await second.getByRole("button", { name: "Start" }).click();
+  await expect(second.getByRole("heading", { name: "Open your address" })).toBeVisible();
+  expect(await keyIn()).toBe(first);
 });
 
 test("an amount that reads two ways is refused", async ({ page }) => {
@@ -47,6 +81,24 @@ test("an amount that reads two ways is refused", async ({ page }) => {
   await page.getByLabel("Amount in USDC").fill("1,50");
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page.getByText("Write an amount above zero")).toBeVisible();
+});
+
+test("the opening fee is listed once, though Stellar and the service name it differently", async ({
+  page,
+}) => {
+  await createWorld(page);
+  await page.goto("/app/activity");
+  await expect(page.getByText("+20.00 USDC")).toBeVisible();
+  await expect(page.getByText("−0.25 USDC")).toHaveCount(1);
+  await expect(page.getByText("Sent", { exact: true })).toHaveCount(0);
+});
+
+test("the coin is in the letterbox as soon as money has arrived", async ({ page }) => {
+  await createWorld(page, { status: { ...STATES.waiting, usdc: "5.0000000" } });
+  await page.goto("/app");
+  await expect(page.getByRole("img", { name: /a coin inside/ })).toBeVisible();
+  await expect(page.getByText("Arrived. Paying the opening fee")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get 5 Test USDC" })).toHaveCount(0);
 });
 
 test("the first deposit shows up without a reload", async ({ page }) => {
@@ -76,9 +128,12 @@ test("signing out warns before it deletes the only key", async ({ page }) => {
   await createWorld(page);
   await page.goto("/app/settings");
   await page.getByRole("button", { name: "Sign Out" }).click();
-  await expect(page.getByRole("alert")).toContainText("only copy of your key");
+  await expect(page.getByRole("dialog", { name: "Delete your key?" })).toContainText("only copy of your key");
+  await page.getByRole("button", { name: "Keep It" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign Out" }).click();
   expect(await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"))).not.toBeNull();
-  await page.getByRole("button", { name: "Delete Key and Sign Out" }).click();
+  await page.getByRole("button", { name: "Delete Key" }).click();
   await expect(page.getByRole("heading", { name: "Try it with test money" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"))).toBeNull();
 });
@@ -87,8 +142,8 @@ test("the copied address is the whole address", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await createWorld(page);
   await page.goto("/app/receive");
-  await page.getByRole("button", { name: "Copy Address" }).click();
-  await expect(page.getByRole("button", { name: "Address Copied" })).toBeVisible();
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
 });
 
@@ -110,18 +165,235 @@ test("the status page says when the service does not answer", async ({ page }) =
   await expect(page.getByText("Not answering")).toBeVisible();
 });
 
-test("a link inside a guide opens the next one at its top, without a new page load", async ({ page }) => {
+test("the prompt that is copied is the file that is served, and it holds every error", async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await createWorld(page);
-  await page.goto("/docs/quickstart");
-  await page.evaluate(() => Object.assign(window, { stayed: true }));
-  await page.getByRole("link", { name: "Payments and Retries" }).last().click();
-  await expect(page.getByRole("heading", { level: 1, name: "Payments and Retries" })).toBeVisible();
-  expect(await page.evaluate(() => [scrollY, "stayed" in window])).toEqual([0, true]);
+  const file = await (await request.get("/bowrn.md")).text();
+  for (const path of ["/", "/docs"]) {
+    await page.goto(path);
+    await page.evaluate(() => navigator.clipboard.writeText(""));
+    await page.getByRole("button", { name: "Copy Prompt" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(file);
+  }
+  for (const code of Object.keys(ERRORS)) expect(file).toContain(`\`${code}\``);
+  expect(file).not.toContain("{{");
 });
 
-test("every guide is also there as Markdown, and the index lists it", async ({ request }) => {
+test("a heading of the prompt leads to its place", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/docs");
+  const errors = page.getByRole("button", { name: "Errors", exact: true });
+  await errors.click();
+  await expect(errors).toHaveAttribute("aria-current", "true");
+  await expect(page.getByText("## Errors")).toBeInViewport();
+});
+
+test("the index for agents lists files that are there", async ({ request }) => {
   const index = await (await request.get("/llms.txt")).text();
-  const guides = [...index.matchAll(/\((http[^)]+\.md)\)/g)].map(([, url = ""]) => new URL(url).pathname);
-  expect(guides).toHaveLength(11);
-  for (const path of guides) expect(await (await request.get(path)).text()).toMatch(/^# /);
+  const files = [...index.matchAll(/\((http[^)]+\.md)\)/g)].map(([, url = ""]) => new URL(url).pathname);
+  expect(files.filter((path) => path.startsWith("/guides/"))).toHaveLength(5);
+  expect(files).toEqual(expect.arrayContaining(["/bowrn.md", "/terms.md", "/privacy.md", "/risks.md"]));
+  for (const path of files) expect(await (await request.get(path)).text()).toMatch(/^# /);
+});
+
+test("the letterbox tells the story of the chapter that is read", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/");
+  for (const [title, picture] of [
+    ["Every Stellar address is born closed.", /bounced off/],
+    ["The Opening", /Nothing is inside yet/],
+    ["The First Deposit", /open and a coin inside/],
+    ["The Return", /door shut/],
+  ] as const) {
+    await page.getByRole("heading", { name: title }).evaluate((element) => {
+      element.scrollIntoView({ block: innerWidth < 768 ? "end" : "center" });
+      if (innerWidth < 768) scrollBy(0, innerHeight * 0.2);
+    });
+    await expect(page.getByRole("img", { name: picture })).toBeInViewport();
+  }
+});
+
+test("the price says what arrives from any first deposit", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/");
+  await page.getByRole("slider", { name: "First deposit" }).fill("50");
+  await expect(page.getByText("49.75 USDC")).toBeVisible();
+});
+
+test("a slow answer shows the shape of the wallet, and never a balance", async ({ page }) => {
+  await createWorld(page, { status: "silent" });
+  await page.goto("/app");
+  await expect(page.getByText("Loading your wallet")).toBeVisible();
+  await expect(page.getByText("0.00")).toHaveCount(0);
+});
+
+/** A button that waits is announced as off, and still answers when it is pressed. */
+const SWITCHED_OFF = { force: true };
+
+test("a refused opening says when it works again, and the button waits for it", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-26T10:00:00Z") });
+  const refusal = { code: "rate_limited", retryAfter: 7_200 };
+  await createWorld(page, { status: null, refusal });
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Agree & Open" }).click();
+  const said = page.getByRole("alert").filter({ hasText: "Limit reached for now" });
+  await expect(said).toContainText("It works again at 12:00");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await page.clock.runFor(1_000);
+  await expect(said).toHaveCount(0);
+
+  // What the toast said is still there, and pressing asks why.
+  await page.getByRole("button", { name: "Available at 12:00" }).click(SWITCHED_OFF);
+  await expect(page.getByRole("status").filter({ hasText: "Limit reached for now" })).toBeVisible();
+  await page.clock.runFor(7_201_000);
+  await expect(page.getByRole("button", { name: "Agree & Open" })).toBeVisible();
+});
+
+test("a toast stays while it is read, and leaves by itself", async ({ page }) => {
+  await page.clock.install();
+  await createWorld(page);
+  await page.goto("/app");
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("blocked"));
+  });
+  await page.getByRole("button", { name: "Copy your address" }).click();
+  const said = page.getByRole("alert").filter({ hasText: "Your browser blocks copying" });
+  await said.hover();
+  await page.clock.runFor(30_000);
+  await expect(said).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.clock.runFor(11_000);
+  await expect(said).toHaveCount(0);
+});
+
+test("what is explained opens under its line, and stays until it is closed", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app");
+  const line = page.getByRole("button", { name: "Explain" });
+  const answer = page.getByRole("note").filter({ hasText: "Your address holds 1.6 XLM" });
+  await line.click();
+  await expect(answer).toBeVisible();
+  const [above, below] = [await line.boundingBox(), await answer.boundingBox()];
+  if (!above || !below) throw new Error("Both have a place on the page.");
+  expect(Math.abs(below.x - above.x)).toBeLessThan(2);
+  expect(below.y - (above.y + above.height)).toBeLessThan(20);
+  await page.keyboard.press("Escape");
+  await expect(answer).toBeHidden();
+  await line.click();
+  await expect(answer).toBeVisible();
+  await page.mouse.click(4, 300);
+  await expect(answer).toBeHidden();
+});
+
+test("no place is known before anything is pressed, and the button comes back by itself", async ({
+  page,
+}) => {
+  const world = await createWorld(page, { openings: "full" }, false);
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Every place is taken" }).click(SWITCHED_OFF);
+  await expect(page.getByText("turns on by itself")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"))).toBeNull();
+  world.openings = "accepting";
+  await expect(page.getByRole("button", { name: "Start" })).toBeVisible({ timeout: 20_000 });
+});
+
+test("a refusal that needs another sign-in stays on the page, with the way out", async ({ page }) => {
+  await createWorld(page, { status: null, refusal: { code: "signed_out" } });
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Agree & Open" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Your sign-in has expired" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign In Again" }).click();
+  await expect(page.getByRole("heading", { name: "Try it with test money" })).toBeVisible();
+});
+
+test("Send says why it is off", async ({ page }) => {
+  await createWorld(page, { status: STATES.waiting });
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Send", exact: true }).click(SWITCHED_OFF);
+  await expect(page.getByText("Send turns on after your first deposit")).toBeVisible();
+});
+
+test("a wrong field says so before the review, and only until it is changed", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/send");
+  const to = page.getByLabel("To", { exact: true });
+  const amount = page.getByLabel("Amount in USDC");
+  await to.fill("GABC");
+  await amount.fill("50");
+  await expect(page.getByText("This is not a Stellar address")).toBeVisible();
+  await to.fill(shop);
+  await expect(page.getByText("This is not a Stellar address")).toHaveCount(0);
+  await expect(page.getByText("That is more than you have")).toBeVisible();
+  await page.getByRole("button", { name: "Max" }).click();
+  await expect(page.getByText("That is more than you have")).toHaveCount(0);
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("heading", { name: "Check your payment" })).toBeVisible();
+});
+
+test("nothing typed is asked for in words of our own", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/send");
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByText("Paste the address you are paying")).toBeVisible();
+  await expect(page.getByText("Write an amount above zero")).toBeVisible();
+});
+
+test("a browser that blocks copying says what to do instead", async ({ page }) => {
+  await createWorld(page);
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("blocked"));
+  });
+  await page.goto("/app/receive");
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Your browser blocks copying");
+  await expect(page.getByText("Compare every group")).toHaveCount(0);
+});
+
+test("a shown key hides again after a minute", async ({ page }) => {
+  await page.clock.install();
+  await createWorld(page);
+  await page.goto("/app/settings/key");
+  await page.getByRole("button", { name: "Show Key" }).click();
+  const secret = page.getByText(/^S[A-Z2-7]{55}$/);
+  await expect(secret).toBeVisible();
+  await page.clock.runFor(61_000);
+  await expect(secret).toHaveCount(0);
+});
+
+test("the shape of the wallet appears once and stays until it is there", async ({ page }) => {
+  await createWorld(page, { status: "silent" });
+  await page.addInitScript(() => {
+    const seen: number[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      const shape = document.querySelector(".waiting-shape")?.parentElement;
+      if (shape) seen.push(Number(getComputedStyle(shape).opacity));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.goto("/app");
+  await page.waitForTimeout(1_500);
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  expect(seen.at(-1)).toBe(1);
+  expect(seen.filter((opacity, frame) => opacity < (seen[frame - 1] ?? 0))).toEqual([]);
+});
+
+test("the logo is in the top left corner on a wide screen, and never there twice", async ({
+  page,
+}, project) => {
+  await createWorld(page);
+  await page.goto("/app");
+  const logo = page.getByRole("link", { name: "bowrn, home" });
+  await expect(page.getByRole("link", { name: "Settings" })).toBeVisible();
+  if (project.project.name === "phone") return expect(logo).toHaveCount(0);
+  await expect(logo).toHaveCount(1);
+  const place = await logo.boundingBox();
+  expect(place?.x).toBeLessThan(40);
+  expect(place?.y).toBeLessThan(40);
 });

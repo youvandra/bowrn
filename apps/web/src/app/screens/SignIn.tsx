@@ -1,6 +1,10 @@
+import { ArrowRight, Hourglass, KeyRound, Trash2, Waypoints } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../../ui/Button.tsx";
+import { type Block, Button } from "../../ui/Button.tsx";
 import { Field } from "../../ui/Field.tsx";
+import { Notice } from "../../ui/Notice.tsx";
+import { Points } from "../../ui/Points.tsx";
+import { Turning } from "../../ui/Turning.tsx";
 import { Page } from "../Frame.tsx";
 
 /** A form with one field and one button. */
@@ -38,6 +42,7 @@ function Ask({ label, hint, error, isBusy, isCode = false, action, onSubmit }: A
       />
       <Button type="submit" disabled={isBusy}>
         {action}
+        {isBusy ? <Turning /> : <ArrowRight aria-hidden />}
       </Button>
     </form>
   );
@@ -48,7 +53,8 @@ interface EmailProps {
   sentTo: string | undefined;
   error: string | undefined;
   isBusy: boolean;
-  notice?: string | undefined;
+  /** Why no new address can open now. */
+  block: Block | undefined;
   onEmail: (email: string) => void;
   onCode: (code: string) => void;
   onRestart: () => void;
@@ -58,7 +64,7 @@ export const EmailSignInScreen = ({
   sentTo,
   error,
   isBusy,
-  notice,
+  block,
   onEmail,
   onCode,
   onRestart,
@@ -76,7 +82,7 @@ export const EmailSignInScreen = ({
       />
       <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         <Button look="quiet" disabled={isBusy} onClick={() => onEmail(sentTo)}>
-          Send Another
+          Resend
         </Button>
         <Button look="quiet" disabled={isBusy} onClick={onRestart}>
           Change Email
@@ -85,25 +91,30 @@ export const EmailSignInScreen = ({
     </Page>
   ) : (
     <Page title="Sign in with your email">
-      {notice && <p className="mb-6 text-ink-2">{notice}</p>}
+      {block && (
+        <Notice icon={Hourglass} title={block.title} className="mb-6">
+          If you already have an address, sign in as usual.
+        </Notice>
+      )}
       <Ask key="email" label="Email" action="Send Code" {...{ error, isBusy }} onSubmit={onEmail} />
     </Page>
   );
 
-export const DeviceSignInScreen = ({
-  notice,
-  onStart,
-}: {
-  notice?: string | undefined;
-  onStart: () => void;
-}) => (
+/** There is no one to sign in here, so without a free place there is nothing to start. */
+export const DeviceSignInScreen = ({ block, onStart }: { block: Block | undefined; onStart: () => void }) => (
   <Page title="Try it with test money">
-    <p className="mb-6 text-ink-2">
-      {notice ??
-        "This makes a key in this browser, for the Stellar testnet only. Clearing the browser deletes it."}
-    </p>
-    <div className="grid">
-      <Button onClick={onStart}>Start</Button>
+    <Points
+      items={[
+        [Waypoints, "Stellar testnet, where USDC is free"],
+        [KeyRound, "Your key is made and kept in this browser"],
+        [Trash2, "Clearing the browser deletes it"],
+      ]}
+    />
+    <div className="mt-8 grid">
+      <Button onClick={onStart} block={block}>
+        Start
+        <ArrowRight aria-hidden />
+      </Button>
     </div>
   </Page>
 );

@@ -1,18 +1,14 @@
+import { CopyButton } from "../../ui/CopyButton.tsx";
+import { Withdrawal } from "../../ui/Withdrawal.tsx";
 import { Page } from "../Frame.tsx";
-import { EXCHANGE_STEPS } from "./exchangeSteps.ts";
 
-export const ExchangeScreen = () => (
-  <Page title="Deposit from an exchange" back="/app/receive">
-    <ol className="border-line border-b">
-      {EXCHANGE_STEPS.map(({ title, text }, index) => (
-        <li key={title} className="grid grid-cols-[2rem_1fr] border-line border-t py-3.5">
-          <span className="font-mono text-green" aria-hidden>
-            {index + 1}
-          </span>
-          <h2 className="font-medium">{title}</h2>
-          <p className="col-start-2 text-ink-2">{text}</p>
-        </li>
-      ))}
-    </ol>
+export const ExchangeScreen = ({ address }: { address: string }) => (
+  <Page
+    title="Withdraw to bowrn"
+    back="/app/receive"
+    foot={<CopyButton text={address}>Copy Address</CopyButton>}
+  >
+    <p className="mb-6 text-ink-2">Choose these at your exchange.</p>
+    <Withdrawal />
   </Page>
 );

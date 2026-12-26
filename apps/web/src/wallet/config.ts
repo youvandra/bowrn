@@ -1,5 +1,6 @@
 import { MAINNET, TESTNET } from "@bowrn/sdk";
 import { z } from "zod";
+import { isTestnet } from "../isTestnet.ts";
 
 const text = z.string().trim();
 const shape = z.object({
@@ -15,12 +16,12 @@ function readConfig() {
   if (!parsed.success)
     throw new Error(`The wallet's settings are not valid.\n${z.prettifyError(parsed.error)}`);
   const values = parsed.data;
-  const isTestnet = values.VITE_BOWRN_NETWORK === "testnet";
   if (!isTestnet && !values.VITE_PRIVY_APP_ID)
     throw new Error("On mainnet the wallet needs VITE_PRIVY_APP_ID.");
   return {
     isTestnet,
     network: isTestnet ? TESTNET : MAINNET,
+    networkName: isTestnet ? "Stellar testnet" : "Stellar",
     api: values.VITE_BOWRN_API,
     sponsor: values.VITE_BOWRN_SPONSOR,
     privyAppId: values.VITE_PRIVY_APP_ID || undefined,

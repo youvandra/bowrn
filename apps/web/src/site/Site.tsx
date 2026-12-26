@@ -2,14 +2,12 @@ import { type ReactNode, useEffect } from "react";
 import { Link, NavLink } from "react-router";
 import { ButtonLink } from "../ui/Button.tsx";
 import { Logo } from "../ui/Logo.tsx";
+import { PAGES } from "./pages.ts";
 
-const PAGES = [
-  ["/developers", "Developers"],
-  ["/docs", "Docs"],
-  ["/help", "Help"],
-] as const;
 const SMALL_PRINT = [
-  ...PAGES,
+  ["/docs", "Docs"],
+  ["/docs#help", "Help"],
+  ["/guides", "Guides"],
   ["/status", "Status"],
   ["/terms", "Terms"],
   ["/privacy", "Privacy"],
@@ -18,23 +16,20 @@ const SMALL_PRINT = [
 
 /** The top of every page of the website. */
 export const SiteHeader = () => (
-  <div className="page flex items-center gap-8 py-5 font-medium">
+  <div className="page flex items-center gap-2 py-5 font-medium">
     <div className="mr-auto">
       <Logo />
     </div>
-    <nav aria-label="Main" className="flex gap-8 max-md:hidden">
-      {PAGES.map(([to, name]) => (
-        <NavLink
-          key={to}
-          to={to}
-          className="py-2 decoration-2 underline-offset-6 hover:underline aria-[current=page]:underline"
-        >
-          {name}
-        </NavLink>
-      ))}
+    <nav aria-label="Main">
+      <NavLink
+        to="/docs"
+        className="grid min-h-11 items-center px-2 decoration-2 md:px-4 underline-offset-6 hover:underline aria-[current=page]:underline"
+      >
+        Docs
+      </NavLink>
     </nav>
     <ButtonLink to="/app" size="small">
-      Open the App
+      Open App
     </ButtonLink>
   </div>
 );
@@ -61,10 +56,9 @@ interface SiteProps {
 /** The one layout of every page beside the landing page and the wallet. */
 export function Site({ title, children }: SiteProps) {
   useEffect(() => {
-    const before = document.title;
     document.title = `${title} · bowrn`;
     return () => {
-      document.title = before;
+      document.title = PAGES["/"].title;
     };
   }, [title]);
   return (
@@ -90,7 +84,7 @@ export const TextPage = ({ title, lead, children }: { title: string; lead: strin
   </Site>
 );
 
-export const Opening = ({ title, lead }: { title: string; lead: string }) => (
+const Opening = ({ title, lead }: { title: string; lead: string }) => (
   <div className="mb-10 grid gap-4">
     <h1 className="text-h2">{title}</h1>
     <p className="max-w-[34em] text-ink-2 text-lead">{lead}</p>

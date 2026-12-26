@@ -5,7 +5,7 @@ import { type SignedIn, useSignedIn } from "../session/session.ts";
 import { config } from "./config.ts";
 import { readHistory } from "./history.ts";
 
-export const createBowrn = (headers?: SignedIn["headers"]) =>
+const createBowrn = (headers?: SignedIn["headers"]) =>
   new Bowrn({
     url: config.api,
     sponsor: config.sponsor,
@@ -56,6 +56,16 @@ export function useHistory(address: string) {
     refetchInterval: HISTORY_MS,
   });
 }
+
+const OPENINGS_MS = 15_000;
+
+/** Whether there is a place for a new address. Known before anyone presses a button, and kept up to date. */
+export const useOpenings = () =>
+  useQuery({
+    queryKey: ["openings"],
+    queryFn: () => createBowrn().openings(),
+    refetchInterval: OPENINGS_MS,
+  });
 
 export function useTerms() {
   const bowrn = useBowrn();

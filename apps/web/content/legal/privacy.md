@@ -10,6 +10,7 @@ What bowrn keeps, why, and for how long. This is a draft for the testnet beta.
 | The user number from your sign-in     | so that each person opens one address            | as long as the service runs       |
 | A one-way hash of an invited email    | to know who may open an address                  | until the invitation is withdrawn |
 | A salted hash of your network address | to limit how many addresses one place opens      | one day                           |
+| Encrypted copies of the first three   | to settle your address after a server is lost    | 30 days                           |
 
 The service never stores your email itself, and never receives your key.
 

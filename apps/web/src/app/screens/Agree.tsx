@@ -1,7 +1,8 @@
 import type { Terms } from "@bowrn/sdk";
-import { Alert } from "../../ui/Alert.tsx";
-import { Button } from "../../ui/Button.tsx";
-import { Facts } from "../../ui/Facts.tsx";
+import { CalendarClock, Coins, LockOpen } from "lucide-react";
+import type { ReactNode } from "react";
+import { type Block, Button } from "../../ui/Button.tsx";
+import { Timeline } from "../../ui/Timeline.tsx";
 import { Page } from "../Frame.tsx";
 import { dayAndTime, readable, xlmOf } from "../text.ts";
 
@@ -10,11 +11,15 @@ interface AgreeProps {
   now: Date;
   isRestoring: boolean;
   back: string | undefined;
-  error?: string | undefined;
+  /** What went wrong, where something else has to change first. */
+  notice: ReactNode;
+  /** Whether agreeing can work at all for this person. */
+  canAgree: boolean;
+  block: Block | undefined;
   onAgree: () => void;
 }
 
-export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: AgreeProps) {
+export function AgreeScreen({ terms, now, isRestoring, back, notice, canAgree, block, onAgree }: AgreeProps) {
   const after = (seconds: number) => dayAndTime(new Date(now.getTime() + seconds * 1000).toISOString());
   return (
     <Page
@@ -22,8 +27,13 @@ export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: A
       back={back}
       foot={
         <>
-          <Alert>{error}</Alert>
-          <Button onClick={onAgree}>{isRestoring ? "Agree and Restore" : "Agree and Open"}</Button>
+          {notice}
+          {canAgree && (
+            <Button onClick={onAgree} block={block}>
+              <LockOpen aria-hidden />
+              {isRestoring ? "Agree & Restore" : "Agree & Open"}
+            </Button>
+          )}
           <p className="text-center text-note text-ink-2">
             Beta, not audited. By agreeing you accept the{" "}
             <a href="/terms" target="_blank" rel="noreferrer" className="underline underline-offset-4">
@@ -38,21 +48,28 @@ export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: A
         </>
       }
     >
-      <p className="mb-6 text-ink-2">It accepts USDC right away. The first deposit pays for it.</p>
-      <Facts
-        items={[
-          ["You pay today", "Nothing"],
-          ["From the first deposit", `${readable(terms.fee)} USDC, once`],
-          ["You receive with it", xlmOf(terms.xlmReceived)],
-          ["Deposit before", after(terms.idleSeconds)],
-          ["Closes if unused", after(terms.idleSeconds + terms.graceSeconds)],
+      <Timeline
+        moments={[
+          {
+            icon: LockOpen,
+            when: "Now",
+            value: "Free",
+            text: "Your address accepts USDC, even with 0 XLM.",
+          },
+          {
+            icon: Coins,
+            when: "First deposit",
+            value: `−${readable(terms.fee)} USDC`,
+            text: `Taken once. ${xlmOf(terms.xlmReceived)} comes in return, and 1.5 of it stays locked as reserve.`,
+          },
+          {
+            icon: CalendarClock,
+            when: "If nothing arrives",
+            value: "Free",
+            text: `It pauses on ${after(terms.idleSeconds)} and closes on ${after(terms.idleSeconds + terms.graceSeconds)}. Up to ${readable(terms.maxLeftUsdc)} USDC and ${xlmOf(terms.maxLeftXlm)} left inside go to bowrn. You can open it again.`,
+          },
         ]}
       />
-      <p className="mt-4 text-note text-ink-2">
-        Of the XLM, 1.5 stays locked as reserve. If the address closes unused, you owe nothing, and up to{" "}
-        {readable(terms.maxLeftUsdc)} USDC and {xlmOf(terms.maxLeftXlm)} left inside go to bowrn. You can open
-        it again.
-      </p>
     </Page>
   );
 }

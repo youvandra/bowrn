@@ -2,7 +2,7 @@ import { type Account, type AddressStatus, Bowrn, type Limits, type TestPayment 
 import { Keypair } from "@stellar/stellar-sdk";
 import { useEffect, useRef, useState } from "react";
 import { config } from "../wallet/config.ts";
-import { explain } from "../wallet/explain.ts";
+import { showFailure } from "../wallet/failure.ts";
 
 export type Step = "open" | "deposit" | "pay";
 const STEPS = ["open", "deposit", "pay"] as const;
@@ -19,7 +19,7 @@ const LIMITS: Limits = {
 interface Progress {
   done: { step: Step; hash: string }[];
   status?: AddressStatus;
-  error?: string;
+  error?: unknown;
   isBusy: boolean;
 }
 const START: Progress = { done: [], isBusy: false };
@@ -75,7 +75,8 @@ export function useProgram() {
       const status = await present(account.current).status();
       setProgress(({ done }) => ({ done: [...done, { step: next, hash }], status, isBusy: false }));
     } catch (error) {
-      setProgress((before) => ({ ...before, isBusy: false, error: explain(error) }));
+      setProgress((before) => ({ ...before, isBusy: false, error }));
+      showFailure(error);
     }
   };
   return { ...progress, next, run };

@@ -1,3 +1,4 @@
+import { ChevronDown, CircleAlert } from "lucide-react";
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from "react";
 
 const CONTROL = "min-h-13 rounded-control border border-field bg-surface";
@@ -11,13 +12,19 @@ export const Choice = ({
   label: string;
   options: readonly (readonly [value: string, name: string])[];
 } & SelectHTMLAttributes<HTMLSelectElement>) => (
-  <select aria-label={label} {...select} className={`${CONTROL} px-3`}>
-    {options.map(([value, name]) => (
-      <option key={value} value={value}>
-        {name}
-      </option>
-    ))}
-  </select>
+  <span className="appear relative">
+    <select aria-label={label} {...select} className={`${CONTROL} h-full appearance-none pr-10 pl-4`}>
+      {options.map(([value, name]) => (
+        <option key={value} value={value}>
+          {name}
+        </option>
+      ))}
+    </select>
+    <ChevronDown
+      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-ink-2"
+      aria-hidden
+    />
+  </span>
 );
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -48,7 +55,13 @@ export function Field({ label, hint, error, isCode = false, beside, ...input }: 
         {beside}
       </div>
       {note && (
-        <p id={`${id}-note`} className={`text-note ${error ? "text-danger" : "text-ink-2"}`}>
+        <p
+          key={note}
+          id={`${id}-note`}
+          role={error ? "alert" : undefined}
+          className={`flex gap-1.5 text-note ${error ? "appear text-danger" : "text-ink-2"}`}
+        >
+          {error && <CircleAlert className="mt-px size-4.5 shrink-0" aria-hidden />}
           {note}
         </p>
       )}

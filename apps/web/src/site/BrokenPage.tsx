@@ -1,3 +1,4 @@
+import { RotateCcw } from "lucide-react";
 import { Button } from "../ui/Button.tsx";
 import { Logo } from "../ui/Logo.tsx";
 
@@ -8,7 +9,10 @@ export const BrokenPage = () => (
     <h1 className="text-h2">This page stopped working.</h1>
     <p className="text-ink-2 text-lead">Your USDC is on Stellar and is not affected.</p>
     <div>
-      <Button onClick={() => location.reload()}>Load It Again</Button>
+      <Button onClick={() => location.reload()}>
+        <RotateCcw aria-hidden />
+        Reload
+      </Button>
     </div>
   </main>
 );

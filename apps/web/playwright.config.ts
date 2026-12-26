@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const chrome = { ...devices["Desktop Chrome"], channel: "chrome" };
+// Chrome starts in a second. When it hangs, the test fails early instead of after three minutes.
+const launchOptions = { timeout: 20_000 };
+const chrome = { ...devices["Desktop Chrome"], channel: "chrome", launchOptions };
 const out = "../../node_modules/.cache/bowrn-web";
 /** Made-up settings, built into a folder of their own so they can never be deployed. */
 const env = {
@@ -26,6 +28,11 @@ export default defineConfig({
       name: "narrow",
       testMatch: "screens.spec.ts",
       use: { ...chrome, viewport: { width: 320, height: 640 } },
+    },
+    {
+      name: "middle",
+      testMatch: "screens.spec.ts",
+      use: { ...chrome, viewport: { width: 640, height: 800 } },
     },
   ],
   webServer: {

@@ -1,5 +1,5 @@
-// Does what the quickstart says, word for word: an empty folder, the page's own commands and program, the real testnet.
-// Then runs the live program of the developers page by clicking.
+// Does what the prompt says, word for word: an empty folder, the file's own commands and program, the real testnet.
+// Then runs the live program of the docs page by clicking.
 // Run it with `npm run test:quickstart` from the root. It takes about a minute.
 import assert from "node:assert/strict";
 import { exec } from "node:child_process";
@@ -13,11 +13,13 @@ import { pass, settingsFor, startService } from "./service.ts";
 
 const SITE = "http://localhost:4199";
 const service = await startService(4197, "*");
-Object.assign(process.env, settingsFor(service), { VITE_SITE: SITE });
+Object.assign(process.env, settingsFor({ ...service, url: `${SITE}/api` }), { VITE_SITE: SITE });
 const root = join(import.meta.dirname, "..");
 const outDir = "../../node_modules/.cache/bowrn-quickstart";
 await build({ root, build: { outDir, emptyOutDir: true }, logLevel: "error" });
-const site = await preview({ root, build: { outDir }, preview: { port: 4199, strictPort: true } });
+// The service answers under /api of the website, as it does on the server. The page may call nothing else.
+const proxy = { "/api": { target: service.url, rewrite: (path: string) => path.replace(/^\/api/, "") } };
+const site = await preview({ root, build: { outDir }, preview: { port: 4199, strictPort: true, proxy } });
 const folder = await mkdtemp(join(tmpdir(), "bowrn-quickstart-"));
 const browser = await chromium.launch({ channel: "chrome" });
 
@@ -27,7 +29,7 @@ const run = async (command: string) =>
   (await promisify(exec)(command, { cwd: folder, env, timeout: 120_000 })).stdout;
 
 try {
-  const guide = await (await fetch(`${SITE}/docs/quickstart.md`)).text();
+  const guide = await (await fetch(`${SITE}/bowrn.md`)).text();
   const code = (language: string) =>
     [...guide.matchAll(new RegExp(`\`\`\`${language}\\n(.*?)\`\`\``, "gs"))].map(([, text = ""]) => text);
   const [install = "", start = ""] = code("bash");
@@ -47,13 +49,13 @@ try {
 
   const page = await browser.newPage();
   page.setDefaultTimeout(60_000);
-  await page.goto(`${SITE}/developers`);
+  await page.goto(`${SITE}/docs`);
   for (const [button, result] of [
-    ["Open an Address", "Opened with 0 XLM"],
-    ["Send It 5 Test USDC", "First deposit arrived"],
-    ["Pay 1 USDC Back", "Payment confirmed"],
+    ["Open", "Opened with 0 XLM"],
+    ["Deposit 5", "First deposit arrived"],
+    ["Pay 1", "Payment confirmed"],
   ] as const) {
-    await page.getByRole("button", { name: button }).click();
+    await page.getByRole("button", { name: button, exact: true }).click();
     await page.getByText(result).waitFor();
   }
   await page.getByText("3.75 USDC").waitFor();

@@ -1,16 +1,25 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Marked, type Token, type Tokens, type TokensList } from "marked";
 import { loadEnv, type Plugin } from "vite";
 import sdk from "../../../packages/sdk/package.json" with { type: "json" };
 import { ERRORS } from "../../../packages/sdk/src/errors.ts";
-import type { Document, Part } from "../src/site/documents.ts";
+import type { Document, Guide, Part } from "../src/site/documents.ts";
 
 const ROOT = join(import.meta.dirname, "..");
-const DOCS = ["quickstart", "concepts", "keys", "payments", "errors", "api", "testnet", "security"];
 const LEGAL = ["terms", "privacy", "risks"];
-const ADDRESS = "virtual:documents";
+/** One question each. A new wording of the same question belongs on the page that answers it. */
+const GUIDES = [
+  "receive-usdc-without-xlm",
+  "usdc-withdrawal-to-stellar-failed",
+  "xlm-needed-for-usdc",
+  "usdc-stellar-memo",
+  "sponsor-usdc-users",
+];
+const DOCUMENTS = "virtual:documents";
+const GUIDE = "virtual:guide";
+const GUIDE_PATH = "/bowrn.md";
 const PACKAGE = `bowrn-sdk-${sdk.version}.tgz`;
 
 const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -31,13 +40,24 @@ const marked = new Marked({
   },
 });
 
-type Values = Record<"api" | "sponsor" | "site" | "sdk" | "errors" | "contact", string>;
+type Values = Record<
+  "api" | "sponsor" | "site" | "sdk" | "errors" | "contact" | "support" | "network" | "today" | "where",
+  string
+>;
+
+/** Whether somebody with real USDC can use bowrn yet. The guides say so, since people arrive there with real money. */
+const TODAY = {
+  testnet:
+    "**bowrn runs on Stellar’s testnet today.** You can [try all of it with test money](/app). Do not send real USDC to a testnet address: the real network does not know it.",
+  mainnet: "[Open an address](/app) to start.",
+};
 
 /** What the pages say about this very build, so an address or a code is written down once. */
-function valuesOf(mode: string): Values {
+export function valuesOf(mode: string): Values {
   const env = { ...loadEnv(mode, ROOT, "VITE_"), ...process.env };
   const site = (env.VITE_SITE || "http://localhost:5173").replace(/\/$/, "");
   const support = env.VITE_SUPPORT_EMAIL;
+  const isMainnet = env.VITE_BOWRN_NETWORK === "mainnet";
   const rows = Object.entries(ERRORS).map(
     ([code, { message, retryable }]) => `| \`${code}\` | ${message} | ${retryable ? "yes" : "no"} |`,
   );
@@ -47,6 +67,10 @@ function valuesOf(mode: string): Values {
     site,
     sdk: `${site}/${PACKAGE}`,
     errors: ["| Code | Meaning | Retryable |", "| --- | --- | --- |", ...rows].join("\n"),
+    support: support ?? "",
+    network: isMainnet ? "" : " Testnet only.",
+    today: isMainnet ? TODAY.mainnet : TODAY.testnet,
+    where: isMainnet ? "" : ", on the testnet for now",
     contact: support
       ? `## Contact\n\nWrite to [${support}](mailto:${support}).`
       : "## Contact\n\nThis beta has no support address yet.",
@@ -80,63 +104,105 @@ function partsOf(tokens: Token[], links: TokensList["links"]): Part[] {
   return parts;
 }
 
-function read(folder: string, name: string, values: Values): Document {
-  const source = fill(readFileSync(join(ROOT, "content", folder, `${name}.md`), "utf8"), values);
+const contentOf = (path: string, values: Values) =>
+  fill(readFileSync(join(ROOT, "content", path), "utf8"), values);
+
+/** A page made of one text. A guide ends with the day its facts were checked. */
+function readDocument(folder: "legal" | "guides", name: string, values: Values): Document {
+  const source = contentOf(`${folder}/${name}.md`, values);
+  const checkedOn = /^Checked on (\d{4}-\d{2}-\d{2})\.$/m.exec(source)?.[1];
+  if (folder === "guides" && !checkedOn) throw new Error(`${name}.md does not say when it was checked.`);
   const tokens = marked.lexer(source).filter(({ type }) => type !== "space");
   const [title, lead, ...rest] = tokens;
   if (title?.type !== "heading" || lead?.type !== "paragraph")
     throw new Error(`${name}.md has to begin with a title and one paragraph.`);
   return {
-    path: folder === "docs" ? `/docs/${name}` : `/${name}`,
-    isGuide: folder === "docs",
+    path: folder === "legal" ? `/${name}` : `/guides/${name}`,
     title: (title as Tokens.Heading).text,
     lead: (lead as Tokens.Paragraph).text,
     parts: partsOf(rest, marked.lexer(source).links),
     source,
+    ...(checkedOn && { checkedOn }),
   };
 }
+const readLegal = (values: Values) => LEGAL.map((name) => readDocument("legal", name, values));
+const readGuides = (values: Values) => GUIDES.map((name) => readDocument("guides", name, values));
+export const readDocuments = (values: Values) => [...readGuides(values), ...readLegal(values)];
 
-const readAll = (values: Values) => [
-  ...DOCS.map((name) => read("docs", name, values)),
-  ...LEGAL.map((name) => read("legal", name, values)),
-];
+/** The whole documentation: one file to hand to an agent, shown on the page as it is. */
+function readGuide(values: Values): Guide {
+  const source = contentOf("bowrn.md", values);
+  const parts = source.split(/^(?=## )/m).map((text) => ({ title: text.match(/^#+ (.+)/)?.[1] ?? "", text }));
+  return { path: GUIDE_PATH, source, parts };
+}
 
-/** The same pages for programs: Markdown beside every page, an index for agents, and the site's own lists. */
-function filesOf(documents: Document[], { site }: Values): Map<string, string> {
-  const line = ({ path, title, lead }: Document) => `- [${title}](${site}${path}.md): ${lead}`;
+/** Search engines and agents may read everything here and answer with it. The wallet has nothing to read. */
+const robots = (site: string) => `User-agent: *
+Content-Signal: search=yes, ai-input=yes
+Allow: /
+Disallow: /app
+
+Sitemap: ${site}/sitemap.xml
+`;
+
+/** Where to report a hole, as RFC 9116 asks. It has to end, so every release renews it. */
+const security = (contact: string) => `Contact: mailto:${contact}
+Expires: ${new Date(Date.now() + 365 * 86_400_000).toISOString()}
+Preferred-Languages: en
+`;
+
+/** The same texts for programs, an index for agents, and the site's own lists. */
+function filesOf(values: Values): Map<string, string> {
+  const { site, support: contact, network } = values;
+  const legal = readLegal(values);
+  const guides = readGuides(values);
+  const listed = (documents: Document[]) =>
+    documents.map(({ path, title, lead }) => `- [${title}](${site}${path}.md): ${lead}`).join("\n");
   const index = `# bowrn
 
-> bowrn is a USDC wallet on Stellar that is born open. Its TypeScript SDK opens a USDC address before its owner holds any XLM. Testnet only.
+> bowrn is a USDC wallet on Stellar that is born open. Its TypeScript SDK opens a USDC address before its owner holds any XLM.${network}
 
-- Never print or commit the key file.
-- When a payment is \`pending\`, resume it. A new payment could pay twice.
-- Set \`limits\` yourself. Never copy them from the service's answer.
+A new Stellar address refuses USDC until it holds 1.5 XLM. bowrn covers that reserve when the address opens. The first 0.25 USDC to arrive pays the opening fee and brings 1.6 XLM. An address nobody uses for 30 days is paused and closes a day later. Its owner owes nothing.
 
 ## Docs
 
-${documents
-  .filter(({ isGuide }) => isGuide)
-  .map(line)
-  .join("\n")}
+- [bowrn](${site}${GUIDE_PATH}): the whole documentation in one file, written to be handed to an agent
+
+## Guides
+
+${listed(guides)}
+
+## Website
+
+- [Docs and help](${site}/docs): the same file on a page, a program that runs in the browser, and answers for people
+- [Status](${site}/status): whether the service and Stellar answer right now
+- [Wallet](${site}/app): opens an address on the testnet
 
 ## Optional
 
-${documents
-  .filter(({ isGuide }) => !isGuide)
-  .map(line)
-  .join("\n")}
+${listed(legal)}
 `;
-  const pages = ["/", "/developers", "/help", "/status", ...documents.map(({ path }) => path)];
+  const pages: Pick<Document, "path" | "checkedOn">[] = [
+    ...["/", "/docs", "/guides", "/status"].map((path) => ({ path })),
+    ...guides,
+    ...legal,
+  ];
+  const entryOf = ({ path, checkedOn }: (typeof pages)[number]) =>
+    `<url><loc>${site}${path}</loc>${checkedOn ? `<lastmod>${checkedOn}</lastmod>` : ""}</url>`;
   const map = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.map((path) => `<url><loc>${site}${path}</loc></url>`).join("\n")}
+${pages.map(entryOf).join("\n")}
 </urlset>
 `;
   return new Map([
-    ...documents.map(({ path, source }) => [`${path}.md`, source] as const),
+    [GUIDE_PATH, readGuide(values).source],
+    // The name some agents try first.
+    ["/llms-full.txt", readGuide(values).source],
+    ...[...guides, ...legal].map(({ path, source }) => [`${path}.md`, source] as const),
     ["/llms.txt", index],
     ["/sitemap.xml", map],
-    ["/robots.txt", `User-agent: *\nDisallow: /app\nSitemap: ${site}/sitemap.xml\n`],
+    ["/robots.txt", robots(site)],
+    ...(contact ? [["/.well-known/security.txt", security(contact)] as const] : []),
   ]);
 }
 
@@ -144,32 +210,41 @@ ${pages.map((path) => `<url><loc>${site}${path}</loc></url>`).join("\n")}
 export function documents(): Plugin {
   let values: Values;
   let folder: string;
+  /** The same content is built a second time, to write the pages as HTML. Files are made once. */
+  let isPage: boolean;
   return {
     name: "bowrn-documents",
     configResolved(config) {
       values = valuesOf(config.mode);
-      folder = join(config.root, config.build.outDir);
+      folder = resolve(config.root, config.build.outDir);
+      isPage = !config.build.ssr;
     },
-    resolveId: (id) => (id === ADDRESS ? `\0${ADDRESS}` : undefined),
+    resolveId: (id) => (id === DOCUMENTS || id === GUIDE ? `\0${id}` : undefined),
     load(id) {
-      if (id !== `\0${ADDRESS}`) return undefined;
-      for (const name of DOCS) this.addWatchFile(join(ROOT, "content/docs", `${name}.md`));
+      if (id === `\0${GUIDE}`) {
+        this.addWatchFile(join(ROOT, "content/bowrn.md"));
+        return `export default ${JSON.stringify(readGuide(values))}`;
+      }
+      if (id !== `\0${DOCUMENTS}`) return undefined;
       for (const name of LEGAL) this.addWatchFile(join(ROOT, "content/legal", `${name}.md`));
-      return `export default ${JSON.stringify(readAll(values))}`;
+      for (const name of GUIDES) this.addWatchFile(join(ROOT, "content/guides", `${name}.md`));
+      return `export default ${JSON.stringify(readDocuments(values))}`;
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        const file = filesOf(readAll(values), values).get(request.url ?? "");
+        const file = filesOf(values).get(request.url ?? "");
         if (file === undefined) return next();
         response.setHeader("content-type", "text/plain; charset=utf-8");
         response.end(file);
       });
     },
     generateBundle() {
-      for (const [path, source] of filesOf(readAll(values), values))
+      if (!isPage) return;
+      for (const [path, source] of filesOf(values))
         this.emitFile({ type: "asset", fileName: path.slice(1), source });
     },
     closeBundle() {
+      if (!isPage) return;
       const at = { cwd: join(ROOT, "../../packages/sdk"), stdio: "ignore" } as const;
       mkdirSync(folder, { recursive: true });
       execFileSync("npm", ["run", "build"], at);

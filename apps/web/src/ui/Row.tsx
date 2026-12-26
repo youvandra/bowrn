@@ -1,29 +1,40 @@
-import { ChevronRight, Download } from "lucide-react";
+import { ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 const ROW =
-  "flex min-h-14 w-full items-center justify-between gap-4 border-line border-t text-left font-medium hover:text-green";
+  "group flex min-h-14 w-full items-center gap-3.5 border-line border-t text-left font-medium hover:text-green";
+
+interface RowProps {
+  icon: LucideIcon;
+  children: string;
+  /** When this is needed, at the end of the line. */
+  hint?: string;
+}
+
+const Name = ({ icon: Icon, children, hint }: RowProps) => (
+  <>
+    <Icon className="size-5 shrink-0 text-ink-2 group-hover:text-green" aria-hidden />
+    <span className="flex-1">{children}</span>
+    {hint && <span className="font-normal text-ink-2 text-note">{hint}</span>}
+  </>
+);
 
 /** Lines that lead somewhere. The arrow says it is another page. */
 export const Rows = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
   <div className={`border-line border-b ${className}`}>{children}</div>
 );
-export const RowLink = ({ to, children }: { to: string; children: ReactNode }) => (
+export const RowLink = ({ to, ...row }: RowProps & { to: string }) => (
   <Link to={to} className={ROW}>
-    {children}
-    <ChevronRight className="size-5 text-ink-2" aria-hidden />
+    <Name {...row} />
+    <ChevronRight
+      className="size-5 text-ink-2 transition-transform duration-150 group-hover:translate-x-0.5"
+      aria-hidden
+    />
   </Link>
 );
-/** Saves a file made in this page. */
-export const RowFile = ({ href, name, children }: { href: string; name: string; children: ReactNode }) => (
-  <a href={href} download={name} className={ROW}>
-    {children}
-    <Download className="size-5 text-ink-2" aria-hidden />
-  </a>
-);
-export const RowButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
+export const RowButton = ({ onClick, ...row }: RowProps & { onClick: () => void }) => (
   <button type="button" onClick={onClick} className={ROW}>
-    {children}
+    <Name {...row} />
   </button>
 );

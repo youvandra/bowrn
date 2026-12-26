@@ -1,32 +1,36 @@
 import type { AddressStatus } from "@bowrn/sdk";
-import { fromUnits, toUnits } from "@bowrn/sdk/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Alert } from "../../ui/Alert.tsx";
+import { Droplets, Hourglass } from "lucide-react";
 import { Button, ButtonLink } from "../../ui/Button.tsx";
-import { Panel } from "../../ui/Panel.tsx";
+import { Notice } from "../../ui/Notice.tsx";
+import { Turning } from "../../ui/Turning.tsx";
 import { config } from "../../wallet/config.ts";
-import { explain } from "../../wallet/explain.ts";
+import { showFailure, useLimit } from "../../wallet/failure.ts";
 import { savedPayment } from "../../wallet/payment.ts";
 import { statusKey, useBowrn, useHistory, useTerms } from "../../wallet/wallet.ts";
-import { ActivityList } from "../screens/Activity.tsx";
+import { ActivityList, countOf, MissingPayments } from "../screens/Activity.tsx";
 import { HomeScreen } from "../screens/Home.tsx";
 import { readable } from "../text.ts";
 
 const RECENT = 4;
 
 export function HomePage({ status }: { status: AddressStatus }) {
-  const { data: transfers = [] } = useHistory(status.address);
+  const { address, events, state } = status;
+  const { data: transfers = [], isError } = useHistory(address);
   const { data: terms } = useTerms();
-  const left = toUnits(terms?.fee ?? "0.25") - toUnits(status.usdc);
   return (
     <HomeScreen
       status={status}
-      feeLeft={fromUnits(left > 0n ? left : 0n)}
-      notice={<Unanswered address={status.address} />}
-      trial={config.isTestnet && status.state === "waiting" && <TestMoney address={status.address} />}
+      fee={terms?.fee ?? "0.25"}
+      notice={<Unanswered address={address} />}
+      trial={config.isTestnet && state === "waiting" && <TestMoney address={address} />}
       activity={
-        <ActivityList events={status.events} transfers={transfers} explorer={config.explorer} most={RECENT} />
+        <>
+          {isError && <MissingPayments />}
+          <ActivityList events={events} transfers={transfers} explorer={config.explorer} most={RECENT} />
+        </>
       }
+      hasMore={countOf(events, transfers) > RECENT}
     />
   );
 }
@@ -35,12 +39,16 @@ function Unanswered({ address }: { address: string }) {
   const saved = savedPayment(address);
   if (!saved) return null;
   return (
-    <Panel className="mb-6 grid gap-3">
-      <p>Your payment of {readable(saved.amount)} USDC has no answer yet.</p>
-      <ButtonLink to="/app/send/result" size="small">
-        Check It
-      </ButtonLink>
-    </Panel>
+    <Notice
+      icon={Hourglass}
+      title={`Your payment of ${readable(saved.amount)} USDC has no answer yet`}
+      className="mb-6"
+      action={
+        <ButtonLink to="/app/send/result" size="small">
+          Check
+        </ButtonLink>
+      }
+    />
   );
 }
 
@@ -50,20 +58,16 @@ function TestMoney({ address }: { address: string }) {
   const payment = useMutation({
     mutationFn: () => bowrn.sendTestUsdc(address),
     onSuccess: () => client.invalidateQueries({ queryKey: statusKey(address) }),
+    onError: showFailure,
   });
+  const limit = useLimit(payment.error);
+  const isBusy = payment.isPending || payment.isSuccess;
   return (
-    <Panel className="mt-6 grid gap-3">
-      <p>
-        {payment.isSuccess
-          ? "Sent. It arrives in a few seconds."
-          : "On the testnet, bowrn can send you 5 USDC to try."}
-      </p>
-      <Alert>{payment.error ? explain(payment.error) : undefined}</Alert>
-      {!payment.isSuccess && (
-        <Button size="small" look="amber" onClick={() => payment.mutate()} disabled={payment.isPending}>
-          {payment.isPending ? "Sending…" : "Send Test USDC"}
-        </Button>
-      )}
-    </Panel>
+    <div className="mt-2.5 grid">
+      <Button look="amber" onClick={() => payment.mutate()} disabled={isBusy} block={limit}>
+        {isBusy ? <Turning /> : <Droplets aria-hidden />}
+        {payment.isPending ? "Sending" : payment.isSuccess ? "On Its Way" : "Get 5 Test USDC"}
+      </Button>
+    </div>
   );
 }

@@ -33,7 +33,7 @@ try {
 
   await page.goto(`http://localhost:${WEB_PORT}/app`);
   await press("Start");
-  await press("Agree and Open");
+  await press("Agree & Open");
   await page.getByText("waiting for its first deposit").waitFor();
   const secret = await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"));
   const address = Keypair.fromSecret(secret ?? "").publicKey();
@@ -42,7 +42,7 @@ try {
   assert.equal(fresh.balances.find(({ asset_type }) => asset_type === "native")?.balance, "0.0000000");
   pass("an address opens with no XLM on it", address);
 
-  await press("Send Test USDC");
+  await press("Get 5 Test USDC");
   await page.getByText("4.75").first().waitFor();
   await page.getByRole("link", { name: "Send", exact: true }).waitFor();
   pass("the first deposit pays the fee and shows without a reload", "5 USDC became 4.75");
@@ -50,6 +50,7 @@ try {
   await page.getByRole("link", { name: "Send", exact: true }).click();
   await page.getByLabel("To", { exact: true }).fill(shop);
   await page.getByLabel("Amount in USDC").fill("2");
+  await press("Add a Memo");
   await page.getByLabel("Memo", { exact: true }).fill("order 42");
   await press("Review");
   await press("Send 2.00 USDC");
@@ -62,6 +63,7 @@ try {
   await page.getByRole("link", { name: "Done" }).click();
   await page.getByText("2.75").first().waitFor();
   await page.getByText("−2.00 USDC").waitFor();
+  assert.equal(await page.getByText("−0.25 USDC").count(), 1);
   pass("the wallet shows what Stellar recorded", "2.75 left, payment listed");
 } catch (error) {
   const shown = await browser.contexts()[0]?.pages()[0]?.locator("body").innerText();

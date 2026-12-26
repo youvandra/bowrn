@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { config } from "./config.ts";
-import { createBowrn } from "./wallet.ts";
+import { useOpenings } from "./wallet.ts";
 
 const EVERY_MS = 15_000;
 const TIMEOUT_MS = 8_000;
@@ -17,7 +17,7 @@ export function useHealth() {
     queryKey: ["health", "service"],
     queryFn: async () => (await ask(`${config.api}/readyz`)).ok,
   });
-  const openings = useQuery({ ...every, queryKey: ["openings"], queryFn: () => createBowrn().openings() });
+  const openings = useOpenings();
   const stellar = useQuery({
     ...every,
     queryKey: ["health", "stellar"],

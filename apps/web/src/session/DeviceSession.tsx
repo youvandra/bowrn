@@ -10,9 +10,10 @@ export default function DeviceSession({ children }: { children: ReactNode }) {
   const session = useMemo<Session>(() => {
     if (!secret) {
       const start = () => {
-        const created = Keypair.random().secret();
-        localStorage.setItem(SAVED_AS, created);
-        setSecret(created);
+        // Another tab may have started already, and its key is the only way to its address.
+        const key = localStorage.getItem(SAVED_AS) ?? Keypair.random().secret();
+        localStorage.setItem(SAVED_AS, key);
+        setSecret(key);
       };
       return { phase: "out", signIn: { by: "device", start } };
     }

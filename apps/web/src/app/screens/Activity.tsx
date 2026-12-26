@@ -1,5 +1,6 @@
 import type { AddressStatus } from "@bowrn/sdk";
-import { ArrowDownLeft, ArrowUpRight, Lock, LockOpen, type LucideIcon, Pause } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, CloudOff, Lock, LockOpen, type LucideIcon, Pause } from "lucide-react";
+import { Notice } from "../../ui/Notice.tsx";
 import type { Transfer } from "../../wallet/history.ts";
 import { dayAndTime, readable, shortAddress } from "../text.ts";
 
@@ -56,6 +57,15 @@ function entriesOf(events: Event[], transfers: Transfer[]): Entry[] {
     );
   return [...own, ...moved].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
+
+export const countOf = (events: Event[], transfers: Transfer[]) => entriesOf(events, transfers).length;
+
+/** Payments are read from Stellar itself, so they can be missing while the rest is there. */
+export const MissingPayments = () => (
+  <Notice icon={CloudOff} title="Stellar isn’t answering" className="mb-4">
+    Some payments may be missing here. Your balance is not affected.
+  </Notice>
+);
 
 interface ActivityProps {
   events: Event[];

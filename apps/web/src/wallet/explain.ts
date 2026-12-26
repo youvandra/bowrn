@@ -1,34 +1,69 @@
 import { BowrnError, type BowrnErrorCode } from "@bowrn/sdk";
+import { whenOf } from "../app/text.ts";
 
-/** What went wrong, for the person using the wallet. */
-const TEXTS: Partial<Record<BowrnErrorCode, string>> = {
-  terms_changed: "The terms just changed. Read them again. Nothing was signed.",
-  stale_offer: "That took too long, so nothing was opened. Try again.",
-  capacity_full: "bowrn is covering as many addresses as it can right now. Nothing was signed.",
-  paused: "New addresses are paused for now. Existing ones keep working. Nothing was signed.",
-  not_invited: "bowrn is by invitation for now, and this email has none yet.",
-  not_allowed:
-    "This address belongs to another sign-in. Sign out, then sign in with the email you used before.",
-  signed_out: "Your sign-in has expired. Sign out, then sign in again.",
-  address_exists: "This address is already open on Stellar, outside bowrn.",
-  not_active: "Send turns on after your first deposit.",
-  rate_limited: "Too many requests. Wait a moment and try again.",
-  bad_amount: "Write an amount above zero, such as 8 or 1,000.50.",
-  bad_destination: "This is not a Stellar address you can pay.",
-  destination_missing: "This address isn’t open on Stellar, so it can’t receive USDC.",
-  destination_no_usdc: "This address doesn’t accept this amount of USDC. Ask its owner.",
-  memo_required: "This address requires a memo. It is on the page where you copied the address.",
-  bad_memo: "This memo doesn’t fit its type.",
-  insufficient_usdc: "That is more than you have.",
-  insufficient_xlm: "There is too little spare XLM for the network cost.",
-  unavailable: "bowrn or Stellar isn’t answering. Try again in a moment.",
+/** A failure in the words of the person using the wallet. */
+export interface Failure {
+  title: string;
+  text?: string | undefined;
+  /** `passes`: a later try can work. `stays`: something else has to change first. */
+  kind: "passes" | "stays";
+}
+
+const passes = (title: string, text?: string): Failure => ({ title, text, kind: "passes" });
+const stays = (title: string, text?: string): Failure => ({ title, text, kind: "stays" });
+
+const FAILURES: Partial<Record<BowrnErrorCode, Failure>> = {
+  terms_changed: stays("The terms just changed", "Read them again before you agree. Nothing was signed."),
+  stale_offer: passes("That took too long", "Nothing was opened."),
+  capacity_full: passes(
+    "Every place is taken",
+    "Nothing was signed. A place comes free when an address closes.",
+  ),
+  paused: passes("New addresses are paused", "Nothing was signed. Open addresses keep working."),
+  not_invited: stays("This email has no invitation yet", "bowrn is by invitation for now."),
+  not_allowed: stays("This address belongs to another sign-in", "Sign in with the email you used before."),
+  signed_out: stays("Your sign-in has expired", "Sign in again to go on. Your USDC is not affected."),
+  address_exists: stays(
+    "This address is already open",
+    "It was opened outside bowrn, in another Stellar wallet.",
+  ),
+  not_active: passes("Send turns on after your first deposit"),
+  bad_amount: stays("Write an amount above zero, such as 8 or 1,000.50."),
+  bad_destination: stays("This is not a Stellar address you can pay."),
+  destination_missing: stays("This address isn’t open on Stellar, so it can’t receive USDC."),
+  destination_no_usdc: stays("This address doesn’t accept this amount of USDC. Ask its owner."),
+  memo_required: stays("This address requires a memo. It is on the page where you copied the address."),
+  bad_memo: stays("This memo doesn’t fit its type."),
+  insufficient_usdc: stays("That is more than you have."),
+  insufficient_xlm: stays(
+    "Too little XLM for the network fee",
+    "Your address needs a little more than its 1.5 XLM reserve.",
+  ),
+  bad_offer: stays(
+    "bowrn’s answer was refused",
+    "It didn’t match what you agreed to, so nothing was signed.",
+  ),
+  terms_over_limit: stays(
+    "bowrn’s answer was refused",
+    "It asked for more than you agreed to, so nothing was signed.",
+  ),
 };
-const SAFE_REFUSAL = "bowrn’s answer didn’t match what you agreed to, so nothing was signed.";
+const UNKNOWN = passes("Something went wrong");
 
-export function explain(error: unknown): string {
-  if (!(error instanceof BowrnError)) return "Something went wrong. Try again.";
-  if (error.code === "bad_offer" || error.code === "terms_over_limit") return SAFE_REFUSAL;
-  return TEXTS[error.code] ?? "Something went wrong. Try again.";
+export function explain(error: unknown): Failure {
+  if (!(error instanceof BowrnError)) return UNKNOWN;
+  if (error.code === "unavailable")
+    return navigator.onLine
+      ? passes("bowrn isn’t answering", "It may be back in a moment.")
+      : passes("You’re offline", "Check your connection.");
+  if (error.code === "rate_limited") {
+    const when = error.retryAt ? whenOf(error.retryAt) : "later";
+    return passes(
+      "Limit reached for now",
+      `Everyone on your internet connection shares it. It works again ${when}.`,
+    );
+  }
+  return FAILURES[error.code] ?? UNKNOWN;
 }
 
 const FIELDS: Partial<Record<BowrnErrorCode, "to" | "amount" | "memo">> = {

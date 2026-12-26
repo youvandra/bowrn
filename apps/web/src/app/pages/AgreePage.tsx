@@ -3,8 +3,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useSignedIn } from "../../session/session.ts";
-import { explain } from "../../wallet/explain.ts";
-import { type Status, statusKey, useBowrn, useTerms } from "../../wallet/wallet.ts";
+import { useSignOut } from "../../session/useSignOut.ts";
+import { Button } from "../../ui/Button.tsx";
+import { FailureNotice } from "../../wallet/FailureNotice.tsx";
+import { PLACES, showFailure, useLimit } from "../../wallet/failure.ts";
+import { type Status, statusKey, useBowrn, useOpenings, useTerms } from "../../wallet/wallet.ts";
 import { AgreeScreen } from "../screens/Agree.tsx";
 import { OpeningScreen } from "../screens/Opening.tsx";
 import { Loading, Trouble } from "../screens/Waiting.tsx";
@@ -12,23 +15,31 @@ import { Loading, Trouble } from "../screens/Waiting.tsx";
 const SLOW_MS = 20_000;
 export const OPENING = ["opening"];
 
+interface AgreePageProps {
+  status: Status;
+  /** How far an opening is. The letterbox beside the page follows it. */
+  step: number;
+  onStep: (step: number) => void;
+}
+
 /** Shows the exact terms, and signs those and no others. Opens a new or closed address, or restores a paused one. */
-export function AgreePage({ status }: { status: Status }) {
+export function AgreePage({ status, step, onStep }: AgreePageProps) {
   const isRestoring = status?.state === "frozen";
   const { signer } = useSignedIn();
+  const signOut = useSignOut();
   const bowrn = useBowrn();
   const client = useQueryClient();
   const navigate = useNavigate();
   const terms = useTerms();
-  const [step, setStep] = useState(0);
+  const openings = useOpenings();
 
   const opening = useMutation({
     mutationKey: OPENING,
     mutationFn: async (agreed: Terms) => {
-      setStep(0);
-      const request = { signer: await signer(), terms: agreed, onSigned: () => setStep(1) };
+      onStep(0);
+      const request = { signer: await signer(), terms: agreed, onSigned: () => onStep(1) };
       const account = await (isRestoring ? bowrn.restore(request) : bowrn.open(request));
-      setStep(2);
+      onStep(2);
       return account.status();
     },
     onSuccess: (opened) => {
@@ -36,10 +47,15 @@ export function AgreePage({ status }: { status: Status }) {
       navigate("/app", { replace: true });
     },
     onError: (error) => {
+      showFailure(error);
+      void openings.refetch();
       if (error instanceof BowrnError && error.code === "terms_changed") void terms.refetch();
     },
   });
   const isSlow = useIsSlow(opening.isPending);
+  const limit = useLimit(opening.error);
+  // A restore keeps the place it has.
+  const place = isRestoring || !openings.data ? undefined : PLACES[openings.data];
 
   if (opening.isPending || opening.isSuccess)
     return <OpeningScreen step={step} isSlow={isSlow && step > 0} />;
@@ -52,13 +68,34 @@ export function AgreePage({ status }: { status: Status }) {
         now={new Date()}
         isRestoring={isRestoring}
         back={status ? "/app" : undefined}
-        error={opening.error ? explain(opening.error) : undefined}
+        notice={
+          <FailureNotice
+            error={opening.error}
+            action={
+              needsSignIn(opening.error) && (
+                <Button size="small" onClick={signOut}>
+                  Sign In Again
+                </Button>
+              )
+            }
+          />
+        }
+        canAgree={!needsSignIn(opening.error)}
+        block={limit ?? place}
         onAgree={() => opening.mutate(terms.data)}
       />
     );
   }
-  return terms.error ? <Trouble error={terms.error} onRetry={terms.refetch} /> : <Loading />;
+  return terms.error ? (
+    <Trouble error={terms.error} isBusy={terms.isFetching} onRetry={terms.refetch} onSignOut={signOut} />
+  ) : (
+    <Loading />
+  );
 }
+
+/** Where another sign-in is what helps. */
+const SIGN_IN_ERRORS = new Set(["signed_out", "not_allowed", "not_invited"]);
+const needsSignIn = (error: unknown) => error instanceof BowrnError && SIGN_IN_ERRORS.has(error.code);
 
 function useIsSlow(isPending: boolean): boolean {
   const [isSlow, setSlow] = useState(false);

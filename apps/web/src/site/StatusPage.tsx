@@ -1,18 +1,42 @@
 import { QueryClient, QueryClientProvider, type UseQueryResult } from "@tanstack/react-query";
+import { CircleCheck, CircleDashed, CirclePause, CircleX, type LucideIcon } from "lucide-react";
 import { Facts } from "../ui/Facts.tsx";
 import { config } from "../wallet/config.ts";
 import { useHealth } from "../wallet/health.ts";
 import { TextPage } from "./Site.tsx";
 
 const client = new QueryClient();
+const Light = ({ icon: Icon, look, children }: { icon: LucideIcon; look: string; children: string }) => (
+  <span className="inline-flex items-center gap-2">
+    <Icon className={`size-5 ${look}`} aria-hidden />
+    {children}
+  </span>
+);
+const ASKING = (
+  <Light icon={CircleDashed} look="text-ink-2">
+    Asking
+  </Light>
+);
 const OPENINGS = {
-  accepting: "Open",
-  full: "Every place is taken",
-  paused: "Paused",
+  accepting: (
+    <Light icon={CircleCheck} look="text-green">
+      Open
+    </Light>
+  ),
+  full: (
+    <Light icon={CirclePause} look="text-ink-2">
+      Every place is taken
+    </Light>
+  ),
+  paused: (
+    <Light icon={CirclePause} look="text-ink-2">
+      Paused
+    </Light>
+  ),
 } as const;
 
 export const StatusPage = () => (
-  <TextPage title="Status" lead="What answers right now, asked from your browser every 15 seconds.">
+  <TextPage title="Status" lead="Asked from your browser every 15 seconds.">
     <QueryClientProvider client={client}>
       <Checks />
     </QueryClientProvider>
@@ -26,11 +50,8 @@ function Checks() {
       <Facts
         items={[
           ["bowrn service", stateOf(service)],
-          [
-            "New addresses",
-            openings.data ? OPENINGS[openings.data] : openings.isError ? "Unknown" : "Asking",
-          ],
-          [config.isTestnet ? "Stellar testnet" : "Stellar", stateOf(stellar)],
+          ["New addresses", openings.data ? OPENINGS[openings.data] : openings.isError ? "Unknown" : ASKING],
+          [config.networkName, stateOf(stellar)],
         ]}
       />
       <p className="border-line border-t py-4 text-ink-2">
@@ -41,6 +62,14 @@ function Checks() {
 }
 
 function stateOf({ data, isPending }: UseQueryResult<boolean>) {
-  if (isPending) return "Asking";
-  return data ? "Working" : <span className="text-danger">Not answering</span>;
+  if (isPending) return ASKING;
+  return data ? (
+    <Light icon={CircleCheck} look="text-green">
+      Working
+    </Light>
+  ) : (
+    <Light icon={CircleX} look="text-danger">
+      Not answering
+    </Light>
+  );
 }

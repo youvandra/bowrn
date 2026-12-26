@@ -1,16 +1,30 @@
 import type { PaymentRequest } from "@bowrn/sdk";
-import { useState } from "react";
+import {
+  ArrowRight,
+  ClipboardPaste,
+  ClipboardX,
+  Coins,
+  Fuel,
+  Send,
+  StickyNote,
+  TriangleAlert,
+  UserCheck,
+  UserPlus,
+  Wallet,
+} from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { FullAddress } from "../../ui/Address.tsx";
-import { Alert } from "../../ui/Alert.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Facts } from "../../ui/Facts.tsx";
 import { Choice, Field } from "../../ui/Field.tsx";
+import { Notice } from "../../ui/Notice.tsx";
 import { Panel } from "../../ui/Panel.tsx";
-import type { Draft } from "../../wallet/payment.ts";
+import { RowButton, Rows } from "../../ui/Row.tsx";
+import { Turning } from "../../ui/Turning.tsx";
+import { toast } from "../../ui/toast.ts";
+import { type Draft, type DraftErrors, type DraftField, problemOf } from "../../wallet/payment.ts";
 import { Page } from "../Frame.tsx";
 import { readable } from "../text.ts";
-
-export type SendErrors = Partial<Record<"to" | "amount" | "memo" | "all", string>>;
 
 const MEMO_TYPES = [
   ["text", "Text"],
@@ -21,16 +35,51 @@ const MEMO_TYPES = [
 interface SendProps {
   available: string;
   draft: Draft;
-  errors: SendErrors;
+  errors: DraftErrors;
+  /** What went wrong that belongs to no field. */
+  notice: ReactNode;
   isBusy: boolean;
+  onErrors: (errors: DraftErrors) => void;
   onReview: (draft: Draft) => void;
 }
 
-export function SendScreen({ available, draft: initial, errors, isBusy, onReview }: SendProps) {
+export function SendScreen({
+  available,
+  draft: initial,
+  errors,
+  notice,
+  isBusy,
+  onErrors,
+  onReview,
+}: SendProps) {
   const [draft, setDraft] = useState(initial);
-  const change = (part: Partial<Draft>) => setDraft((before) => ({ ...before, ...part }));
+  const [wantsMemo, setWantsMemo] = useState(initial.memo !== "");
+  const hasMemo = wantsMemo || errors.memo !== undefined;
+  // What was wrong with a field is over as soon as it changes.
+  const change = (part: Partial<Draft>) => {
+    setDraft((before) => ({ ...before, ...part }));
+    const left = Object.entries(errors).filter(([field]) => !(field in part));
+    onErrors(Object.fromEntries(left));
+  };
+  const check = (field: DraftField, value: Draft = draft) =>
+    onErrors({ ...errors, [field]: problemOf(field, value, available) });
+  const paste = async () => {
+    try {
+      const to = (await navigator.clipboard.readText()).trim();
+      if (!to) return toast.show({ tone: "info", icon: ClipboardX, title: "There is nothing to paste" });
+      change({ to });
+      check("to", { ...draft, to });
+    } catch {
+      toast.show({
+        tone: "problem",
+        title: "Your browser blocks pasting",
+        text: "Press and hold the field, and paste there.",
+      });
+    }
+  };
   return (
     <form
+      noValidate
       className="flex flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
@@ -42,9 +91,10 @@ export function SendScreen({ available, draft: initial, errors, isBusy, onReview
         back="/app"
         foot={
           <>
-            <Alert>{errors.all}</Alert>
+            {notice}
             <Button type="submit" disabled={isBusy}>
-              {isBusy ? "Checking…" : "Review"}
+              {isBusy ? "Checking" : "Review"}
+              {isBusy ? <Turning /> : <ArrowRight aria-hidden />}
             </Button>
           </>
         }
@@ -55,11 +105,17 @@ export function SendScreen({ available, draft: initial, errors, isBusy, onReview
             isCode
             placeholder="G…"
             autoComplete="off"
+            autoCapitalize="characters"
             spellCheck={false}
-            required
             value={draft.to}
             error={errors.to}
             onChange={({ target }) => change({ to: target.value })}
+            onBlur={() => draft.to && check("to")}
+            beside={
+              <Button look="quiet" aria-label="Paste" title="Paste" onClick={() => void paste()}>
+                <ClipboardPaste aria-hidden />
+              </Button>
+            }
           />
           <Field
             label="Amount in USDC"
@@ -67,55 +123,85 @@ export function SendScreen({ available, draft: initial, errors, isBusy, onReview
             inputMode="decimal"
             autoComplete="off"
             placeholder="0.00"
-            required
             value={draft.amount}
             error={errors.amount}
             onChange={({ target }) => change({ amount: target.value })}
+            onBlur={() => draft.amount && check("amount")}
             beside={
               <Button look="quiet" onClick={() => change({ amount: readable(available) })}>
-                Use All
+                Max
               </Button>
             }
           />
-          <Field
-            label="Memo"
-            hint="Only if the receiver gave you one. Exchanges usually do."
-            autoComplete="off"
-            value={draft.memo}
-            error={errors.memo}
-            onChange={({ target }) => change({ memo: target.value })}
-            beside={
-              <Choice
-                label="Memo type"
-                options={MEMO_TYPES}
-                value={draft.memoType}
-                onChange={({ target }) => change({ memoType: target.value as Draft["memoType"] })}
-              />
-            }
-          />
+          {hasMemo ? (
+            <Field
+              label="Memo"
+              hint="Exactly as the receiver gave it to you"
+              autoComplete="off"
+              autoFocus={wantsMemo && draft.memo === ""}
+              value={draft.memo}
+              error={errors.memo}
+              onChange={({ target }) => change({ memo: target.value })}
+              beside={
+                <Choice
+                  label="Memo type"
+                  options={MEMO_TYPES}
+                  value={draft.memoType}
+                  onChange={({ target }) => change({ memoType: target.value as Draft["memoType"] })}
+                />
+              }
+            />
+          ) : (
+            <Rows>
+              <RowButton icon={StickyNote} hint="Exchanges often need one" onClick={() => setWantsMemo(true)}>
+                Add a Memo
+              </RowButton>
+            </Rows>
+          )}
         </div>
       </Page>
     </form>
   );
 }
 
-export type Receiver = "known" | "new" | "lookalike";
-const RECEIVERS: Record<Receiver, string> = {
-  known: "To an address you have paid before",
-  new: "To an address you have never paid",
-  lookalike: "This resembles an address in your activity, and it is a different one. Compare every group.",
-};
+/** Whether this address is known. A lookalike comes with the one it could be mistaken for. */
+export type Receiver = { is: "known" | "new" } | { is: "lookalike"; known: string };
+
+function ReceiverPanel({ to, receiver }: { to: string; receiver: Receiver }) {
+  if (receiver.is === "lookalike") {
+    return (
+      <Notice icon={TriangleAlert} title="This is not the address you know" className="mb-6">
+        They begin and end alike, which is how thieves swap an address. The marked parts differ.
+        <span className="mt-4 block text-ink-2">You are paying</span>
+        <FullAddress address={to} unlike={receiver.known} />
+        <span className="mt-3 block text-ink-2">From your activity</span>
+        <FullAddress address={receiver.known} />
+      </Notice>
+    );
+  }
+  const isKnown = receiver.is === "known";
+  const Icon = isKnown ? UserCheck : UserPlus;
+  return (
+    <Panel className="mb-6">
+      <h2 className="mb-2 flex items-center gap-2 text-ink-2 text-note">
+        <Icon className={`size-5 shrink-0 ${isKnown ? "text-green" : ""}`} aria-hidden />
+        {isKnown ? "You have paid this address before" : "You have never paid this address"}
+      </h2>
+      <FullAddress address={to} />
+    </Panel>
+  );
+}
 
 interface ReviewProps {
   request: PaymentRequest;
   left: string;
   receiver: Receiver;
   isBusy: boolean;
-  error: string | undefined;
+  notice: ReactNode;
   onSend: () => void;
 }
 
-export function ReviewScreen({ request, left, receiver, isBusy, error, onSend }: ReviewProps) {
+export function ReviewScreen({ request, left, receiver, isBusy, notice, onSend }: ReviewProps) {
   const amount = `${readable(request.amount)} USDC`;
   return (
     <Page
@@ -123,30 +209,24 @@ export function ReviewScreen({ request, left, receiver, isBusy, error, onSend }:
       back="/app/send"
       foot={
         <>
-          <Alert>{error}</Alert>
+          {notice}
           <Button onClick={onSend} disabled={isBusy}>
-            {isBusy ? "Signing…" : `Send ${amount}`}
+            {isBusy ? <Turning /> : <Send aria-hidden />}
+            {isBusy ? "Signing" : `Send ${amount}`}
           </Button>
+          <p className="text-center text-note text-ink-2">Final once sent. Nobody can take it back.</p>
         </>
       }
     >
-      <Panel className="mb-6">
-        <h2 className={`mb-1 text-note ${receiver === "lookalike" ? "text-danger" : "text-ink-2"}`}>
-          {RECEIVERS[receiver]}
-        </h2>
-        <FullAddress address={request.to} />
-      </Panel>
+      <ReceiverPanel to={request.to} receiver={receiver} />
       <Facts
         items={[
-          ["Amount", amount],
-          ["Memo", request.memo?.value ?? "None"],
-          ["Network cost", "Under 0.01 XLM"],
-          ["Left in your address", `${readable(left)} USDC`],
+          ["Amount", amount, Coins],
+          ["Memo", request.memo?.value ?? "None", StickyNote],
+          ["Network cost", "Under 0.01 XLM", Fuel],
+          ["You keep", `${readable(left)} USDC`, Wallet],
         ]}
       />
-      <p className="mt-4 text-note text-ink-2">
-        Payments on Stellar are final. Nobody can take this one back.
-      </p>
     </Page>
   );
 }

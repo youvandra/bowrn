@@ -1,11 +1,14 @@
 import type { AddressStatus } from "@bowrn/sdk";
 import { BowrnError } from "@bowrn/sdk";
 import { QueryClient, QueryClientProvider, useIsMutating } from "@tanstack/react-query";
-import { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
+import { CloudOff } from "lucide-react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { SessionProvider } from "../session/SessionProvider.tsx";
 import { useSession, useSignedIn } from "../session/session.ts";
-import { Answers } from "../ui/Answers.tsx";
+import { useSignOut } from "../session/useSignOut.ts";
+import { Answers, HELP } from "../ui/Answers.tsx";
+import type { Pose } from "../ui/letterbox/Letterbox.tsx";
 import { config } from "../wallet/config.ts";
 import { useHistory, useStatus } from "../wallet/wallet.ts";
 import { Frame, Page } from "./Frame.tsx";
@@ -14,7 +17,7 @@ import { HomePage } from "./pages/HomePage.tsx";
 import { SendPages } from "./pages/SendPages.tsx";
 import { KeyPage, SettingsPage } from "./pages/SettingsPages.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
-import { ActivityList } from "./screens/Activity.tsx";
+import { ActivityList, MissingPayments } from "./screens/Activity.tsx";
 import { ExchangeScreen } from "./screens/Exchange.tsx";
 import { ReceiveScreen } from "./screens/Receive.tsx";
 import { Loading, Trouble } from "./screens/Waiting.tsx";
@@ -39,11 +42,21 @@ export const AppRoutes = () => (
   </QueryClientProvider>
 );
 
-const Starting = () => (
-  <Frame box={undefined}>
-    <Loading />
-  </Frame>
-);
+function Starting() {
+  const { pathname } = useLocation();
+  return (
+    <Frame box="loading" hasBoxOnPhone={pathname === "/app"}>
+      <Loading />
+    </Frame>
+  );
+}
+
+/** The coin is inside as soon as there is money, also before the opening fee is paid. */
+const poseOf = (status: AddressStatus | null | undefined): Pose =>
+  status?.state === "waiting" && Number(status.usdc) > 0 ? "active" : (status?.state ?? "closed");
+
+/** The door opens a little further with each step of an opening. */
+const OPENING_POSES: Pose[] = ["signing", "opening", "checking"];
 
 function Pages() {
   const session = useSession();
@@ -61,18 +74,23 @@ function Pages() {
 }
 
 function Wallet() {
-  const { data, isError, error, dataUpdatedAt, refetch } = useStatus();
+  const { data, isError, isFetching, error, dataUpdatedAt, refetch } = useStatus();
+  const signOut = useSignOut();
   const isOpening = useIsMutating({ mutationKey: OPENING }) > 0;
+  const [step, setStep] = useState(0);
   const { pathname } = useLocation();
   // While an address opens for the first time, its key is new and the service may not know it yet.
   if (data === undefined && !isOpening) {
+    if (!isError) return <Starting />;
     return (
-      <Frame box={undefined}>{isError ? <Trouble error={error} onRetry={refetch} /> : <Loading />}</Frame>
+      <Frame box="closed" hasBoxOnPhone={pathname === "/app"} aside={<OtherSignIn />}>
+        <Trouble error={error} isBusy={isFetching} onRetry={refetch} onSignOut={signOut} />
+      </Frame>
     );
   }
   return (
     <Frame
-      box={data?.state ?? "closed"}
+      box={(isOpening && OPENING_POSES[step]) || poseOf(data)}
       address={data?.address}
       hasBoxOnPhone={isOpening || pathname === "/app"}
       aside={<OtherSignIn />}
@@ -80,7 +98,7 @@ function Wallet() {
     >
       <Routes>
         {/* One place for every state, so the page that opens an address stays while the state changes. */}
-        <Route path="agree" element={<AgreePage status={data ?? null} />} />
+        <Route path="agree" element={<AgreePage status={data ?? null} step={step} onStep={setStep} />} />
         <Route path="*" element={data ? <Opened status={data} /> : <Navigate to="/app/agree" replace />} />
       </Routes>
     </Frame>
@@ -89,12 +107,13 @@ function Wallet() {
 
 /** For someone who signed in with the wrong email, before there is a wallet with settings. */
 function OtherSignIn() {
-  const { signOut, signOutWarning } = useSignedIn();
+  const { signOutWarning } = useSignedIn();
+  const signOut = useSignOut();
   if (signOutWarning) return null;
   return (
     <button
       type="button"
-      onClick={() => void signOut().then(() => client.clear())}
+      onClick={signOut}
       className="-mr-3 min-h-11 px-3 text-note text-ink-2 hover:text-ink"
     >
       Sign Out
@@ -109,8 +128,11 @@ function Opened({ status }: { status: AddressStatus }) {
   return (
     <Routes>
       <Route index element={<HomePage status={status} />} />
-      <Route path="receive" element={canReceive ? <ReceiveScreen address={address} /> : home} />
-      <Route path="receive/exchange" element={canReceive ? <ExchangeScreen /> : home} />
+      <Route
+        path="receive"
+        element={canReceive ? <ReceiveScreen address={address} network={config.networkName} /> : home}
+      />
+      <Route path="receive/exchange" element={canReceive ? <ExchangeScreen address={address} /> : home} />
       <Route path="send/*" element={state === "active" ? <SendPages status={status} /> : home} />
       <Route path="activity" element={<ActivityPage status={status} />} />
       <Route path="settings" element={<SettingsPage address={address} />} />
@@ -119,7 +141,7 @@ function Opened({ status }: { status: AddressStatus }) {
         path="settings/help"
         element={
           <Page title="Help" back="/app/settings">
-            <Answers />
+            <Answers items={HELP} />
           </Page>
         }
       />
@@ -132,9 +154,7 @@ function ActivityPage({ status }: { status: AddressStatus }) {
   const { data: transfers = [], isError } = useHistory(status.address);
   return (
     <Page title="Activity">
-      {isError && (
-        <p className="mb-4 text-ink-2">Stellar isn’t answering, so payments may be missing here.</p>
-      )}
+      {isError && <MissingPayments />}
       <ActivityList events={status.events} transfers={transfers} explorer={config.explorer} />
     </Page>
   );
@@ -144,9 +164,12 @@ function StaleBanner({ isFailing, readAt }: { isFailing: boolean; readAt: number
   const isOnline = useSyncExternalStore(watchConnection, () => navigator.onLine);
   if (isOnline && !isFailing) return null;
   return (
-    <p role="status" className="bg-amber px-5 py-2.5 text-center text-note">
-      {isOnline ? "bowrn isn’t answering." : "You’re offline."} Balance from{" "}
-      {timeOf(new Date(readAt).toISOString())}.
+    <p role="status" className="flex items-center justify-center gap-2.5 bg-amber px-5 py-2.5 text-note">
+      <CloudOff className="size-4.5 shrink-0" aria-hidden />
+      <span>
+        {isOnline ? "bowrn isn’t answering." : "You’re offline."} Balance from{" "}
+        {timeOf(new Date(readAt).toISOString())}.
+      </span>
     </p>
   );
 }

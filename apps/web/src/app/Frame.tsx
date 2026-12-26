@@ -1,9 +1,9 @@
 import { Check, ChevronLeft, Copy, House, ReceiptText, Settings } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router";
-import { Box, type BoxState } from "../ui/Box.tsx";
 import { useCopy } from "../ui/copy.ts";
 import { Logo } from "../ui/Logo.tsx";
+import { Letterbox, type Pose } from "../ui/letterbox/Letterbox.tsx";
 import { shortAddress } from "./text.ts";
 
 const SECTIONS = [
@@ -13,13 +13,13 @@ const SECTIONS = [
 ] as const;
 
 interface FrameProps {
-  /** What the letterbox shows. Undefined while nothing is known yet. */
-  box: BoxState | undefined;
+  /** What the letterbox is doing. */
+  box: Pose;
   /** The address, once it exists. Then there are sections to move between. */
   address?: string | undefined;
   /** On a phone the letterbox takes room, so only pages about the address itself show it. */
   hasBoxOnPhone?: boolean;
-  /** What stands beside the logo while there are no sections. */
+  /** What stands at the top of the page while there are no sections. */
   aside?: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
@@ -27,7 +27,7 @@ interface FrameProps {
 
 /**
  * The one layout of the wallet. The letterbox stays beside every page, and the page beside it always
- * starts at the same place. On a phone the letterbox is on top, and the sections are at the bottom.
+ * starts at the same place. The logo is in the top left corner of the window. On a phone the letterbox is on top, and the sections are at the bottom.
  */
 export function Frame({ box, address, hasBoxOnPhone = false, aside, banner, children }: FrameProps) {
   const { pathname } = useLocation();
@@ -38,17 +38,24 @@ export function Frame({ box, address, hasBoxOnPhone = false, aside, banner, chil
         aria-label="Letterbox"
         className={`relative overflow-hidden bg-forest md:sticky md:top-0 md:block md:h-dvh ${hasBoxOnPhone ? "h-[32dvh] min-h-52" : "hidden"}`}
       >
-        <Door state={box} />
+        <Letterbox pose={box} tone="forest" className="absolute inset-0" />
+        <div className="on-forest absolute inset-x-0 top-0 hidden h-32 bg-linear-to-b from-40% from-forest to-transparent px-8 text-canvas md:block">
+          <div className="flex h-20 items-center">
+            <Logo />
+          </div>
+        </div>
         {address && <Plate key={address} address={address} canCopy={box === "waiting" || box === "active"} />}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         {banner}
         <div className="mx-auto flex w-full max-w-[32rem] flex-1 flex-col px-5 md:px-8">
           <header
-            className={`h-16 items-center justify-between md:flex md:h-20 ${address ? "hidden" : "flex"}`}
+            className={`h-16 items-center justify-between md:flex md:h-20 ${address || (box === "loading" && hasBoxOnPhone) ? "hidden" : "flex"}`}
           >
-            <Logo />
-            {address ? <Sections className="flex" /> : aside}
+            <div className="md:hidden">
+              <Logo />
+            </div>
+            {address ? <Sections className="flex" /> : <div className="ml-auto">{aside}</div>}
           </header>
           <main className="flex flex-1 flex-col">{children}</main>
         </div>
@@ -70,48 +77,30 @@ const Sections = ({ className, isBar = false }: { className: string; isBar?: boo
         key={to}
         to={to}
         end
-        className={`text-note text-ink-2 hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink ${isBar ? "grid h-16 place-content-center justify-items-center gap-1" : "grid h-11 items-center px-3 last:-mr-3"}`}
+        className={`text-note text-ink-2 hover:text-ink aria-[current=page]:font-medium aria-[current=page]:text-ink ${isBar ? "grid h-16 place-content-center justify-items-center gap-1" : "flex h-11 items-center gap-2 px-3 first:-ml-3"}`}
       >
-        {isBar && <Icon className="size-5" aria-hidden />}
+        <Icon className={isBar ? "size-5" : "size-4"} aria-hidden />
         {name}
       </NavLink>
     ))}
   </nav>
 );
 
-/** The door opens in front of the picture it had before, so a change of state is seen as one. */
-function Door({ state }: { state: BoxState | undefined }) {
-  const [shown, setShown] = useState({ now: state, before: undefined as BoxState | undefined });
-  if (state !== shown.now) setShown({ now: state, before: shown.now });
-  const place = "absolute inset-0 size-full object-[35%_50%]";
-  return (
-    <>
-      {shown.before && (
-        <div aria-hidden>
-          <Box state={shown.before} className={place} />
-        </div>
-      )}
-      {shown.now && <Box key={shown.now} state={shown.now} className={`${place} appear`} />}
-    </>
-  );
-}
-
 const PLATE =
   "absolute right-5 bottom-4 flex min-h-11 items-center gap-2.5 rounded-plate bg-surface px-3.5 font-mono shadow-plate md:right-auto md:bottom-8 md:left-8";
 
 /** The name on the letterbox. The full address is one press away while it accepts USDC. */
 function Plate({ address, canCopy }: { address: string; canCopy: boolean }) {
-  const { result, copy } = useCopy(address);
+  const { isCopied, copy } = useCopy(address);
   if (!canCopy) return <p className={PLATE}>{shortAddress(address)}</p>;
-  const Icon = result === "copied" ? Check : Copy;
+  const Icon = isCopied ? Check : Copy;
   return (
-    <button type="button" onClick={copy} className={`${PLATE} hover:text-green`}>
+    <button type="button" onClick={() => void copy()} className={`${PLATE} hover:text-green`}>
       <span className="sr-only">Copy your address, </span>
       {shortAddress(address)}
       <Icon className="size-4" aria-hidden />
       <span role="status" className="font-sans text-note empty:hidden">
-        {result === "copied" && "Copied"}
-        {result === "blocked" && "Copying is blocked"}
+        {isCopied && "Copied"}
       </span>
     </button>
   );
@@ -127,7 +116,7 @@ interface PageProps {
 
 /** A page: its title, its content, and at the end what to press. */
 export const Page = ({ title, back, children, foot }: PageProps) => (
-  <div className="flex flex-1 flex-col pt-4 pb-6 md:flex-none md:pt-8 md:pb-12">
+  <div className="appear flex flex-1 flex-col pt-4 pb-6 md:flex-none md:pt-8 md:pb-12">
     <div className="mb-6 flex min-h-11 items-center gap-1">
       {back !== undefined && (
         <Link

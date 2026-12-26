@@ -1,5 +1,14 @@
-import type { Account, Payment, PaymentMemo, PaymentRequest } from "@bowrn/sdk";
+import {
+  type Account,
+  BowrnError,
+  type BowrnErrorCode,
+  type Payment,
+  type PaymentMemo,
+  type PaymentRequest,
+} from "@bowrn/sdk";
+import { toUnits } from "@bowrn/sdk/protocol";
 import { z } from "zod";
+import { explain } from "./explain.ts";
 
 /** A signed payment, saved before it is sent. Only this one is ever sent again, so it cannot leave twice. */
 const savedShape = z.object({ xdr: z.string(), hash: z.string(), to: z.string(), amount: z.string() });
@@ -52,9 +61,31 @@ function readAmount(typed: string): string | undefined {
   return /^\d{1,12}(\.\d{1,7})?$/.test(text) ? text : undefined;
 }
 
+/** An address of an account, or one that also names a customer. Its checksum is checked before the review. */
+const ADDRESS = /^(G[A-Z2-7]{55}|M[A-Z2-7]{68})$/;
+const compact = (text: string) => text.replace(/\s/g, "");
+
+export type DraftField = "to" | "amount" | "memo";
+export type DraftErrors = Partial<Record<DraftField, string | undefined>>;
+
+/** What can be seen to be wrong without asking anyone, for one field. */
+export function problemOf(field: DraftField, { to, amount }: Draft, available: string): string | undefined {
+  if (field === "to") {
+    if (!to.trim()) return "Paste the address you are paying.";
+    return ADDRESS.test(compact(to)) ? undefined : textOf("bad_destination");
+  }
+  if (field === "amount") {
+    const read = readAmount(amount);
+    if (read === undefined || toUnits(read) === 0n) return textOf("bad_amount");
+    return toUnits(read) > toUnits(available) ? textOf("insufficient_usdc") : undefined;
+  }
+  return undefined;
+}
+const textOf = (code: BowrnErrorCode) => explain(new BowrnError(code)).title;
+
 export function readDraft({ to, amount, memoType, memo }: Draft): PaymentRequest | undefined {
   const read = readAmount(amount);
   if (read === undefined) return undefined;
   const value = memo.trim();
-  return { to: to.replace(/\s/g, ""), amount: read, ...(value && { memo: { type: memoType, value } }) };
+  return { to: compact(to), amount: read, ...(value && { memo: { type: memoType, value } }) };
 }

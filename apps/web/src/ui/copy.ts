@@ -1,19 +1,30 @@
 import { useEffect, useState } from "react";
+import { toast } from "./toast.ts";
 
 const SHOWN_MS = 4000;
 
-/** Copies a text, and says for a moment whether that worked. */
+/** Copies a text, says for a moment that it worked, and answers whether it did. Where a browser forbids it, a toast says what to do. */
 export function useCopy(text: string) {
-  const [result, setResult] = useState<"copied" | "blocked">();
+  const [isCopied, setCopied] = useState(false);
   useEffect(() => {
-    if (!result) return;
-    const timer = setTimeout(() => setResult(undefined), SHOWN_MS);
+    if (!isCopied) return;
+    const timer = setTimeout(() => setCopied(false), SHOWN_MS);
     return () => clearTimeout(timer);
-  }, [result]);
+  }, [isCopied]);
   const copy = () =>
     navigator.clipboard.writeText(text).then(
-      () => setResult("copied"),
-      () => setResult("blocked"),
+      () => {
+        setCopied(true);
+        return true;
+      },
+      () => {
+        toast.show({
+          tone: "problem",
+          title: "Your browser blocks copying",
+          text: "Select the text and copy it yourself.",
+        });
+        return false;
+      },
     );
-  return { result, copy };
+  return { isCopied, copy };
 }

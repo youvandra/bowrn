@@ -1,5 +1,7 @@
 import { Hero } from "./Hero.tsx";
-import { Closing, Developers, Exchange, HowItWorks, Price, Problem, Questions } from "./sections.tsx";
+import { Price } from "./Price.tsx";
+import { Story } from "./Story.tsx";
+import { Agents, Closing, Exchange, Questions } from "./sections.tsx";
 
 export const LandingPage = () => (
   <>
@@ -8,11 +10,10 @@ export const LandingPage = () => (
     </a>
     <Hero />
     <main id="main">
-      <Problem />
-      <HowItWorks />
+      <Story />
       <Price />
       <Exchange />
-      <Developers />
+      <Agents />
       <Questions />
     </main>
     <Closing />
