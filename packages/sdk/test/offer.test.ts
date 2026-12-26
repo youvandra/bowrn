@@ -48,7 +48,7 @@ const hostile: [string, BowrnErrorCode, (offer: Offer) => Offer][] = [
   ["a closing date in the past", "bad_offer", (offer) => ({ ...offer, notBefore: 1 })],
   ["a closing date years away", "bad_offer", (offer) => ({ ...offer, notBefore: 4_000_000_000 })],
   ["another kind", "bad_offer", (offer) => ({ ...offer, kind: "restore" })],
-  ["another permit version", "sdk_outdated", (offer) => ({ ...offer, permitVersion: 2 })],
+  ["another permit version", "sdk_outdated", (offer) => ({ ...offer, permitVersion: 1 })],
   ["an opening that is not a transaction", "bad_offer", (offer) => ({ ...offer, opening: "AAAA" })],
   [
     "an opening with a payment added",

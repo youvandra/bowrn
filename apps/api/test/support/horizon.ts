@@ -143,7 +143,8 @@ function kindOf(transaction: Transaction): SendKind {
   if (types.includes("createAccount")) return "open";
   if (types.includes("accountMerge")) return "close";
   if (types.includes("createClaimableBalance")) return "refund";
-  if (types.includes("revokeAccountSponsorship")) return types.includes("changeTrust") ? "repay" : "revoke";
+  if (types.includes("revokeAccountSponsorship"))
+    return types.filter((type) => type === "payment").length === 2 ? "repay" : "handover";
   if (types.includes("bumpSequence")) return "restore";
   return types.includes("changeTrust") ? "freeze" : "topup";
 }

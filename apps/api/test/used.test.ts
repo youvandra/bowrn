@@ -1,3 +1,4 @@
+import { PERMIT_VERSION } from "@bowrn/sdk/protocol";
 import { describe, expect, test } from "vitest";
 import { randomSigner } from "../../../packages/sdk/test/support/world.ts";
 import { createOpened, createWorld, PATIENT } from "./support/world.ts";
@@ -35,12 +36,16 @@ test("other people's signatures and offers are refused", async () => {
     return { status: response.status, body: (await response.json()) as { id: string; code: string } };
   };
   const [mine, theirs] = [randomSigner().address, randomSigner().address];
-  const { body: offer } = await post("/v1/offers", { address: mine, kind: "open", permitVersion: 1 });
+  const { body: offer } = await post("/v1/offers", {
+    address: mine,
+    kind: "open",
+    permitVersion: PERMIT_VERSION,
+  });
   const stolen = await post("/v1/addresses", { address: theirs, offerId: offer.id, signatures: [] });
   expect(stolen).toMatchObject({ status: 409, body: { code: "stale_offer" } });
   const unsigned = await post("/v1/addresses", { address: mine, offerId: offer.id, signatures: [] });
   expect(unsigned).toMatchObject({ status: 400, body: { code: "bad_signature" } });
-  const old = await post("/v1/offers", { address: mine, kind: "open", permitVersion: 2 });
+  const old = await post("/v1/offers", { address: mine, kind: "open", permitVersion: 1 });
   expect(old).toMatchObject({ status: 400, body: { code: "sdk_outdated" } });
   expect(await post("/v1/offers", { address: "me" })).toMatchObject({
     status: 400,

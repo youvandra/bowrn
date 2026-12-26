@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   PenLine,
   ShieldCheck,
+  Users,
 } from "lucide-react";
 import { Notice } from "../../ui/Notice.tsx";
 import { Page } from "../Frame.tsx";
@@ -16,8 +17,15 @@ const STEPS: { icon: LucideIcon; name: string }[] = [
   { icon: ShieldCheck, name: "Checking that USDC gets in" },
 ];
 
+interface OpeningProps {
+  step: number;
+  isSlow: boolean;
+  /** Others are ahead, and nothing is signed yet. */
+  isInLine: boolean;
+}
+
 /** The letterbox beside it opens a little further with each step. */
-export const OpeningScreen = ({ step, isSlow }: { step: number; isSlow: boolean }) => (
+export const OpeningScreen = ({ step, isSlow, isInLine }: OpeningProps) => (
   <Page title="Opening your address">
     <ol aria-live="polite" className="border-line border-b">
       {STEPS.map(({ icon: Icon, name }, index) => (
@@ -34,6 +42,11 @@ export const OpeningScreen = ({ step, isSlow }: { step: number; isSlow: boolean 
         </li>
       ))}
     </ol>
+    {isInLine && (
+      <Notice icon={Users} title="Others are opening too" className="mt-6">
+        Addresses open one at a time. Keep this page open, and yours follows.
+      </Notice>
+    )}
     {isSlow && (
       <Notice icon={Hourglass} title="Slower than usual" className="mt-6">
         You can close this page. We’ll continue when you return.

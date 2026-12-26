@@ -1,3 +1,4 @@
+import { PERMIT_VERSION } from "@bowrn/sdk/protocol";
 import { expect, test } from "vitest";
 import { randomSigner } from "../../../packages/sdk/test/support/world.ts";
 import { networkOf } from "../src/access.ts";
@@ -23,7 +24,7 @@ async function call(url: string, path: string, headers: Record<string, string>, 
   const { code, id } = (await response.json()) as { code?: string; id?: string };
   return { status: response.status, code, id };
 }
-const offerFor = (address: string) => ({ address, kind: "open", permitVersion: 1 });
+const offerFor = (address: string) => ({ address, kind: "open", permitVersion: PERMIT_VERSION });
 
 test.concurrent("one user's token never works for another user's address", async ({ onTestFinished }) => {
   const world = await createWorld(EVERYONE, { onTestFinished });

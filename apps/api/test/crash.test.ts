@@ -20,11 +20,11 @@ const STORIES: Record<SendKind, Story> = {
   freeze: { end: "closed" },
   topup: { end: "closed" },
   close: { end: "closed" },
-  // 1.2 XLM is on the address and 0.3 is added. Added twice, it would hold 1.8.
-  revoke: {
+  // 1.2 XLM is on the address and 0.5 is added. Added twice, it would hold 2.2.
+  handover: {
     before: ({ ledger }, address) => ledger.giveXlm(address, "1.2"),
     end: "active",
-    xlm: 15_000_000n,
+    xlm: 17_000_000n,
   },
   refund: { end: "closed" },
 };
@@ -83,7 +83,7 @@ test.concurrent.for(cases)(
           await world.client(service.url).restore({ signer, limits: LIMITS });
       });
     }
-    if (end === "active" && kind !== "revoke") ledger.deposit(address, "5");
+    if (end === "active" && kind !== "handover") ledger.deposit(address, "5");
     await insist(async () => expect((await status()).state).toBe(end));
     if (kind === "refund")
       await insist(async () => expect(world.look((store) => store.owedRefunds())).toEqual([]));
@@ -93,7 +93,7 @@ test.concurrent.for(cases)(
     expect(ledger.coveredBy(sponsor.publicKey())).toEqual([]);
     expect((await ledger.account(address))?.xlm).toBe(xlm);
     // The fee was earned once, or everything added for the closing came back.
-    const earned = end === "active" && kind !== "revoke" ? 2_500_000n : 0n;
+    const earned = end === "active" && kind !== "handover" ? 2_500_000n : 0n;
     expect((await sponsorUsdc()) - usdcAtStart).toBe(earned);
     expect(ledger.setAside).toHaveLength(kind === "refund" ? 1 : 0);
   },

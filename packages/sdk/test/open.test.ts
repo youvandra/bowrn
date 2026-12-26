@@ -12,7 +12,7 @@ test("opens with no XLM, and the first deposit makes it active", async () => {
   const { bowrn, ledger } = await createWorld();
   const signer = randomSigner();
   const account = await bowrn.open({ signer, limits: LIMITS });
-  expect(signer.signed).toBe(9);
+  expect(signer.signed).toBe(11);
   expect(await ledger.account(signer.address)).toMatchObject({ xlm: 0n, sponsoredEntries: 3 });
   expect((await account.status()).state).toBe("waiting");
 
@@ -30,7 +30,7 @@ test("says when the signing is done and the service starts", async () => {
   const signer = randomSigner();
   const seen: number[][] = [];
   await bowrn.open({ signer, limits: LIMITS, onSigned: () => seen.push([signer.signed, service.opened]) });
-  expect(seen).toEqual([[9, 0]]);
+  expect(seen).toEqual([[11, 0]]);
 });
 
 test.each(["before", "after"] as const)(

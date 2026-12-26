@@ -16,7 +16,7 @@ export type Result = Send["status"];
 export type OnFinished = (send: Send, result: Exclude<Result, "pending">, xlmReceived: bigint) => void;
 
 /** These use the sponsor's own sequence number, so only one can be on its way. */
-const BY_SPONSOR: ReadonlySet<SendKind> = new Set(["open", "topup", "revoke", "refund"]);
+const BY_SPONSOR: ReadonlySet<SendKind> = new Set(["open", "topup", "refund"]);
 /** These make us cover a reserve, which only the permits saved with them bring back. */
 const COVERING: ReadonlySet<SendKind> = new Set(["open", "restore"]);
 /** The network says these before it uses a number up, and time can only make them go away. */
@@ -77,15 +77,15 @@ export class Outbox {
 
   addPermit(loan: Loan, { kind, position, xdr }: SavedPermit): Send {
     const transaction = this.#read(xdr);
-    // A repayment also moves the sponsor's XLM.
-    if (kind === "repay") transaction.sign(this.#sponsor);
+    // These also move the sponsor's XLM.
+    if (kind === "repay" || kind === "handover") transaction.sign(this.#sponsor);
     return this.#save(loan, kind, transaction, position);
   }
 
   /** Builds a transaction of the sponsor's own. `alongside` is saved together with it. */
   async addOwn(
     loan: Loan,
-    kind: "topup" | "revoke" | "refund",
+    kind: "topup" | "refund",
     operations: XdrOperation[],
     alongside: () => void = () => undefined,
   ): Promise<Send> {

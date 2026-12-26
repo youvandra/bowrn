@@ -42,7 +42,7 @@ export interface SavedPermit {
   xdr: string;
 }
 
-export type SendKind = "open" | "restore" | "repay" | "freeze" | "close" | "topup" | "revoke" | "refund";
+export type SendKind = "open" | "restore" | "repay" | "freeze" | "close" | "handover" | "topup" | "refund";
 
 /** Something that was, or was about to be, sent to the network. Saved first, so it is never forgotten. */
 export interface Send {

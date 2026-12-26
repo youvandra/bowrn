@@ -6,6 +6,7 @@ import {
   buildOpening,
   buildPermits,
   fromUnits,
+  HANDOVER_XLM,
   type LedgerAccount,
   ledgerOfBase,
   type Offer,
@@ -22,6 +23,7 @@ import type { Chain, Snapshot } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { decide, isFrozen, type Step } from "./decide.ts";
 import { type Availability, Gate } from "./gate.ts";
+import { Line } from "./line.ts";
 import { type Log, reasonOf, short } from "./log.ts";
 import { type OnFinished, Outbox } from "./outbox.ts";
 import { Patience } from "./patience.ts";
@@ -48,7 +50,7 @@ const MISSING_TICKS = 120;
 const DOUBT_TICKS = 10;
 /** Work that is due for this long needs a person: ten minutes. */
 const LATE_TICKS = 120;
-/** For the fee of one repayment, on top of the XLM it hands over. */
+/** For the fee of one permit, on top of the XLM it hands over. */
 const FEE_ROOM = 1_000_000n;
 
 type Moving = Exclude<Step, { do: "wait" | "end" | "hold" }>;
@@ -78,6 +80,7 @@ export class Desk {
   readonly #gate: Gate;
   readonly #outbox: Outbox;
   readonly #backup: Backup | undefined;
+  readonly #line = new Line();
   readonly #missing = new Patience();
   readonly #due = new Patience();
   readonly #offers = new Map<string, Prepared>();
@@ -136,19 +139,38 @@ export class Desk {
     await this.#queue;
   }
 
-  /** Waits its turn, because an opening under way is about to take the number this offer would carry. */
+  /** Whether this address waits for its turn to open. */
+  isInLine(address: string): boolean {
+    return this.#line.has(address);
+  }
+
   async offer(address: string, kind: OpeningKind, permitVersion: number, caller: Caller): Promise<Offer> {
     if (permitVersion !== PERMIT_VERSION) throw new BowrnError("sdk_outdated");
-    return this.#inTurn(() => this.#prepare(address, kind, caller));
+    if (kind === "restore") return this.#inTurn(() => this.#prepare(address, kind, caller));
+    // Whoever cannot open anyway hears it before the wait.
+    this.#requireOpen(address, caller);
+    await this.#line.wait(address, () => !this.#outbox.isSponsorBusy());
+    try {
+      return await this.#inTurn(() => this.#prepare(address, kind, caller));
+    } catch (error) {
+      this.#line.leave(address);
+      throw error;
+    }
+  }
+
+  #requireOpen(address: string, caller: Caller) {
+    this.#requireCurrent();
+    this.#requireOpenable(address, "open");
+    this.#requirePlace(address, caller);
   }
 
   async #prepare(address: string, kind: OpeningKind, caller: Caller): Promise<Offer> {
-    this.#requireCurrent();
-    this.#requireOpenable(address, kind);
-    if (kind === "open") this.#requirePlace(address, caller);
-    if (kind === "open" && this.#outbox.isSponsorBusy()) {
-      throw new BowrnError("unavailable", { detail: "another opening is under way" });
+    if (kind === "open") this.#requireOpen(address, caller);
+    else {
+      this.#requireCurrent();
+      this.#requireOpenable(address, kind);
     }
+    if (kind === "open" && this.#outbox.isSponsorBusy()) throw new BowrnError("busy");
 
     const { network, sponsor, terms } = this.#config;
     const sender = kind === "open" ? sponsor.publicKey() : address;
@@ -237,6 +259,11 @@ export class Desk {
     };
   }
 
+  /** Test money is for addresses opened here, so the faucet is of no use to anyone else. */
+  requireKnown(address: string) {
+    if (!this.#store.loanOf(address)) throw new BowrnError("not_found");
+  }
+
   /** One round of work: settle what is unclear, look at the ledger once, then act where something is due. */
   async cycle(): Promise<void> {
     for (const { loanId } of this.#store.pendingSends()) await this.#inTurn(() => this.#deliverFor(loanId));
@@ -274,6 +301,7 @@ export class Desk {
       );
     // A half signed offer is of no use to anyone, so it is asked for again.
     this.#offers.delete(offerId);
+    this.#line.leave(address);
     if (!signed) throw new BowrnError("bad_signature");
 
     this.#requireCurrent();
@@ -366,34 +394,27 @@ export class Desk {
   /** Saves the next send. Returns nothing when the sponsor cannot do it now. */
   async #start(loan: Loan, step: Moving): Promise<Send | undefined> {
     if (step.do === "use") {
-      if (step.permit.kind === "repay" && !(await this.#canRepay(loan))) return undefined;
+      const { kind } = step.permit;
+      if (kind === "repay" && !(await this.#canSend(loan.terms.xlmReceived, loan.terms.fee)))
+        return undefined;
+      if (kind === "handover" && !(await this.#canSend(HANDOVER_XLM, "0"))) return undefined;
       return this.#outbox.addPermit(loan, step.permit);
     }
     if (this.#outbox.isSponsorBusy()) return undefined;
     const { address, id } = loan;
-    if (step.do === "topup") {
-      const amount = fromUnits(step.amount);
-      const payment = Operation.payment({ destination: address, asset: this.#config.network.usdc, amount });
-      // Recorded with the payment, so it is never paid twice and never taken for a deposit.
-      return this.#outbox.addOwn(loan, "topup", [payment], () => this.#store.change(id, { toppedUp: true }));
-    }
-    const { usdc } = this.#config.network;
-    return this.#outbox.addOwn(loan, "revoke", [
-      ...(step.gap > 0n
-        ? [Operation.payment({ destination: address, asset: Asset.native(), amount: fromUnits(step.gap) })]
-        : []),
-      Operation.revokeAccountSponsorship({ account: address }),
-      Operation.revokeTrustlineSponsorship({ account: address, asset: usdc }),
-    ]);
+    const amount = fromUnits(step.amount);
+    const payment = Operation.payment({ destination: address, asset: this.#config.network.usdc, amount });
+    // Recorded with the payment, so it is never paid twice and never taken for a deposit.
+    return this.#outbox.addOwn(loan, "topup", [payment], () => this.#store.change(id, { toppedUp: true }));
   }
 
-  /** A repay permit fails for good when the sponsor cannot do its part, so that is checked first. */
-  async #canRepay({ terms }: Loan): Promise<boolean> {
+  /** A permit fails for good when the sponsor cannot do its part, so that is checked first. */
+  async #canSend(xlm: string, fee: string): Promise<boolean> {
     const sponsor = await this.#readSponsor();
     const ready =
       sponsor?.usdc?.authorized === true &&
-      sponsor.usdc.room >= toUnits(terms.fee) &&
-      sponsor.spendableXlm >= toUnits(terms.xlmReceived) + FEE_ROOM;
+      sponsor.usdc.room >= toUnits(fee) &&
+      sponsor.spendableXlm >= toUnits(xlm) + FEE_ROOM;
     if (ready) this.#store.clear("sponsor");
     else
       this.#alarm(
@@ -452,7 +473,7 @@ export class Desk {
         return record("address.restored");
       }
       case "repay":
-      case "revoke":
+      case "handover":
         this.#end(loan, "active");
         return record("address.activated");
       case "freeze":

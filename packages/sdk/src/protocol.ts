@@ -16,6 +16,7 @@ export { buildPayment, expiry, hashOf } from "./payment.ts";
 export {
   baseForLedger,
   buildPermits,
+  HANDOVER_XLM,
   ledgerOfBase,
   PERMIT_VERSION,
   type Permit,

@@ -6,6 +6,7 @@ import { checkOffer, type Offer } from "./offer.ts";
 import {
   type AddressStatus,
   type Openings,
+  pause,
   Service,
   type ServiceOptions,
   type TestPayment,
@@ -25,9 +26,13 @@ export type OpenRequest = Consent & {
   signer: Signer;
   /** Runs once everything is signed and the service starts its part. */
   onSigned?: () => void;
+  /** Runs when others are ahead. Addresses open one at a time, and this one keeps its place in the line. */
+  onBusy?: () => void;
 };
 
 const OFFER_ATTEMPTS = 4;
+/** How long to stay in line for an opening. Each one ahead takes about six seconds. */
+const LINE_PATIENCE_MS = 180_000;
 
 export class Bowrn {
   readonly #service: Service;
@@ -83,10 +88,25 @@ export class Bowrn {
     return this.#service.testPayment(address);
   }
 
-  async #agree(kind: Offer["kind"], { signer, onSigned, ...consent }: OpenRequest): Promise<void> {
+  /** Asks for an offer, and stays in line while others are ahead. */
+  async #offer(kind: Offer["kind"], address: string, onBusy?: () => void): Promise<Offer> {
+    const giveUpAt = Date.now() + LINE_PATIENCE_MS;
+    for (;;) {
+      try {
+        return await this.#service.offer(address, kind);
+      } catch (error) {
+        const isBusy = error instanceof BowrnError && error.code === "busy";
+        if (!isBusy || Date.now() >= giveUpAt) throw error;
+        onBusy?.();
+        await pause(1_000);
+      }
+    }
+  }
+
+  async #agree(kind: Offer["kind"], { signer, onSigned, onBusy, ...consent }: OpenRequest): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
-        const offer = await this.#service.offer(signer.address, kind);
+        const offer = await this.#offer(kind, signer.address, onBusy);
         if (offer.kind !== kind) throw new BowrnError("bad_offer", { detail: "another kind of offer" });
         const transactions = await checkOffer(offer, {
           address: signer.address,

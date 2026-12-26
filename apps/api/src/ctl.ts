@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TESTNET } from "@bowrn/sdk/protocol";
+import { fromUnits, TESTNET } from "@bowrn/sdk/protocol";
 import { Asset, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import { Backup } from "./backup.ts";
 import { horizonChain } from "./chain.ts";
@@ -23,6 +23,7 @@ const HELP = `bowrnctl <command>, with the same environment as the service
   send-backup          send an encrypted copy to the backup storage now
   retry <loan>         allow the last permits of a loan to be used
   clear <alarm>        remove an alarm that has been dealt with
+  refill <usdc>        buy test USDC for the faucet with its own test XLM
   testnet-keys <dir>   create and fund a sponsor and a faucet on the testnet`;
 
 type Command = (config: Config, argument: string) => Promise<void> | void;
@@ -72,6 +73,7 @@ const COMMANDS: Record<string, Command> = {
       const loan = store.loan(Number(required(id, "a loan number")));
       store.change(loan.id, { allowed: true, retryAt: 0, attempts: 0 });
     }),
+  refill: (config, usdc) => refill(config, required(usdc, "an amount of USDC")),
   clear: (config, key) => withStore(config, (store) => store.clear(required(key, "an alarm"))),
 };
 
@@ -107,6 +109,39 @@ function required(value: string, what: string): string {
   return value;
 }
 
+/** Most XLM one purchase of test USDC may take. Friendbot gives 10,000. */
+const MAX_XLM = "5000";
+
+/** Buys on the testnet market. The first purchase also makes the account accept USDC. */
+async function buyTestUsdc(horizon: Horizon.Server, key: Keypair, usdc: string) {
+  const address = key.publicKey();
+  const transaction = new TransactionBuilder(await horizon.loadAccount(address), {
+    fee: "2000",
+    networkPassphrase: TESTNET.passphrase,
+  })
+    .addOperation(Operation.changeTrust({ asset: TESTNET.usdc }))
+    .addOperation(
+      Operation.pathPaymentStrictReceive({
+        sendAsset: Asset.native(),
+        sendMax: MAX_XLM,
+        destination: address,
+        destAsset: TESTNET.usdc,
+        destAmount: usdc,
+      }),
+    )
+    .setTimeout(60)
+    .build();
+  transaction.sign(key);
+  await horizon.submitTransaction(transaction);
+}
+
+async function refill({ faucet, network, networkName }: Config, usdc: string) {
+  if (networkName !== "testnet" || !faucet) throw new Error("There is no faucet here.");
+  await buyTestUsdc(new Horizon.Server(network.horizon), faucet, usdc);
+  const account = await horizonChain(network).account(faucet.publicKey());
+  print(`The faucet has ${fromUnits(account?.usdc?.balance ?? 0n)} test USDC.`);
+}
+
 /** Throwaway keys with friendbot's XLM and USDC bought on the testnet market. */
 async function createTestnetKeys(folder: string) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -120,24 +155,7 @@ async function createTestnetKeys(folder: string) {
     writeFileSync(join(folder, `${name}.key`), `${key.secret()}\n`, { mode: 0o600, flag: "wx" });
     const address = key.publicKey();
     await horizon.friendbot(address).call();
-    const transaction = new TransactionBuilder(await horizon.loadAccount(address), {
-      fee: "2000",
-      networkPassphrase: TESTNET.passphrase,
-    })
-      .addOperation(Operation.changeTrust({ asset: TESTNET.usdc }))
-      .addOperation(
-        Operation.pathPaymentStrictReceive({
-          sendAsset: Asset.native(),
-          sendMax: "5000",
-          destination: address,
-          destAsset: TESTNET.usdc,
-          destAmount: usdc,
-        }),
-      )
-      .setTimeout(60)
-      .build();
-    transaction.sign(key);
-    await horizon.submitTransaction(transaction);
+    await buyTestUsdc(horizon, key, usdc);
     print(`${name} ${address}`);
   }
 }

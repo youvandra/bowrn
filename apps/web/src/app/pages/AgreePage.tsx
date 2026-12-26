@@ -33,11 +33,18 @@ export function AgreePage({ status, step, onStep }: AgreePageProps) {
   const terms = useTerms();
   const openings = useOpenings();
 
+  const [isInLine, setInLine] = useState(false);
   const opening = useMutation({
     mutationKey: OPENING,
     mutationFn: async (agreed: Terms) => {
       onStep(0);
-      const request = { signer: await signer(), terms: agreed, onSigned: () => onStep(1) };
+      setInLine(false);
+      const request = {
+        signer: await signer(),
+        terms: agreed,
+        onSigned: () => onStep(1),
+        onBusy: () => setInLine(true),
+      };
       const account = await (isRestoring ? bowrn.restore(request) : bowrn.open(request));
       onStep(2);
       return account.status();
@@ -58,7 +65,7 @@ export function AgreePage({ status, step, onStep }: AgreePageProps) {
   const place = isRestoring || !openings.data ? undefined : PLACES[openings.data];
 
   if (opening.isPending || opening.isSuccess)
-    return <OpeningScreen step={step} isSlow={isSlow && step > 0} />;
+    return <OpeningScreen step={step} isSlow={isSlow && step > 0} isInLine={isInLine && step === 0} />;
   // It opened on an earlier visit, or in another window.
   if (status?.state === "waiting" || status?.state === "active") return <Navigate to="/app" replace />;
   if (terms.data) {

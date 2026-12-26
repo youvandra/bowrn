@@ -1,4 +1,4 @@
-import { type LedgerAccount, ledgerOfBase, toUnits } from "@bowrn/sdk/protocol";
+import { HANDOVER_XLM, type LedgerAccount, ledgerOfBase, toUnits } from "@bowrn/sdk/protocol";
 import type { Loan, SavedPermit } from "./store.ts";
 
 /** What to do next for one address. `hold` waits for a person and says why. */
@@ -7,7 +7,6 @@ export type Step =
   | { do: "end"; state: "active" | "closed" }
   | { do: "use"; permit: SavedPermit }
   | { do: "topup"; amount: bigint }
-  | { do: "revoke"; gap: bigint }
   | { do: "hold"; reason: string };
 
 export interface View {
@@ -20,8 +19,6 @@ export interface View {
 
 /** What an address must hold for itself: two reserves for the account and one for its USDC line. */
 const OWN_RESERVE = 15_000_000n;
-/** Most XLM we add to get a covered reserve of 1.5 XLM back. */
-const MAX_GAP = 5_000_000n;
 /** After this many burned repayments something is wrong that another try will not fix. */
 const MAX_BURNED = 2;
 
@@ -46,7 +43,7 @@ export function decide(loan: Loan, permits: SavedPermit[], view: View): Step {
 
   if (now < loan.notBefore || !settledIn) return WAIT;
   // The closing would take more than the owner agreed to, so they keep the address and we take our reserve back.
-  if (account.xlm > toUnits(loan.terms.maxLeftXlm)) return revoke(account);
+  if (account.xlm > toUnits(loan.terms.maxLeftXlm)) return handOver(account, next("handover"));
   if (!isFrozen(loan, account)) return use(next("freeze"), "The owner used up every permit without paying.");
   return close(loan, account, next("close"), now);
 }
@@ -58,11 +55,10 @@ function repay(loan: Loan, account: LedgerAccount, permit: SavedPermit | undefin
   return use(permit, "A deposit arrived but no repay permit is left. The owner has to restore the address.");
 }
 
-function revoke(account: LedgerAccount): Step {
-  const gap = account.spendableXlm >= OWN_RESERVE ? 0n : OWN_RESERVE - account.spendableXlm;
-  return gap > MAX_GAP
-    ? hold("Too little XLM to hand the reserve over, too much to close.")
-    : { do: "revoke", gap };
+function handOver(account: LedgerAccount, permit: SavedPermit | undefined): Step {
+  if (account.spendableXlm + toUnits(HANDOVER_XLM) < OWN_RESERVE)
+    return hold("Too little XLM to hand the reserve over, too much to close.");
+  return use(permit, "No handover permit is left. The owner has to restore the address.");
 }
 
 function close(loan: Loan, account: LedgerAccount, permit: SavedPermit | undefined, now: number): Step {

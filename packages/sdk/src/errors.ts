@@ -26,6 +26,10 @@ export const ERRORS = {
     retryable: true,
     message: "bowrn is covering as many addresses as it can right now. Nothing was signed.",
   },
+  busy: {
+    retryable: true,
+    message: "Other addresses are opening right now, one at a time. Nothing was signed. Try again.",
+  },
   paused: { retryable: true, message: "New addresses are paused. Existing addresses keep working." },
   rate_limited: { retryable: true, message: "Too many requests. Wait a moment and try again." },
   bad_amount: { retryable: false, message: "The amount must be above zero with at most seven decimals." },

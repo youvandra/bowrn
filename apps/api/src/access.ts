@@ -53,7 +53,9 @@ export class Access {
     this.#take(`offer:${origin}`, offersPerHour * 2, 3_600);
   }
   countTestPayment({ origin }: Caller) {
-    this.#take(`test:${origin}`, this.#config.limits.testPaymentsPerDay, 86_400);
+    const { testPaymentsPerDay, testPaymentsTotal } = this.#config.limits;
+    this.#take(`test:${origin}`, testPaymentsPerDay, 86_400);
+    this.#take("test", testPaymentsTotal, 86_400);
   }
 
   /** Throws unless this caller may use this address. */

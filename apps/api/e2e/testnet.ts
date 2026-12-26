@@ -112,7 +112,8 @@ async function generous({ account, reach }: Awaited<ReturnType<typeof open>>) {
   // Friendbot pays an address that exists already as well.
   await horizon.friendbot(account.address).call();
   const { xlm, events } = await reach("active");
-  assert.equal(xlm, "10000.0000000");
+  // The handover adds 0.5 XLM.
+  assert.equal(xlm, "10000.5000000");
   pass("an address with XLM of its own is handed over whole", events.at(-1)?.hash ?? "");
 }
 

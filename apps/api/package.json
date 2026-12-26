@@ -18,7 +18,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@bowrn/sdk": "^0.1.0",
+    "@bowrn/sdk": "^0.2.0",
     "@stellar/stellar-sdk": "^17.5.0",
     "age-encryption": "^0.4.0",
     "aws4fetch": "^1.0.20",

@@ -19,6 +19,7 @@ const FAILURES: Partial<Record<BowrnErrorCode, Failure>> = {
     "Every place is taken",
     "Nothing was signed. A place comes free when an address closes.",
   ),
+  busy: passes("Many addresses are opening now", "Nothing was signed. Try again in a minute."),
   paused: passes("New addresses are paused", "Nothing was signed. Open addresses keep working."),
   not_invited: stays("This email has no invitation yet", "bowrn is by invitation for now."),
   not_allowed: stays("This address belongs to another sign-in", "Sign in with the email you used before."),

@@ -74,7 +74,7 @@ journalctl -u bowrn@testnet -n 100
 
 **Horizon is down.** Nothing opens and nothing is lost. After half an hour set `BOWRN_HORIZON` to [another provider](https://developers.stellar.org/docs/data/apis/horizon/providers) and restart.
 
-**Alarms.** `status` lists them. `loan:` and `treasury` go away by themselves once solved, and `faucet` with the next test payment. `failed:` stays until `bowrnctl testnet clear <alarm>`.
+**Alarms.** `status` lists them. `loan:` and `treasury` go away by themselves once solved, and `faucet` with the next test payment. When the faucet is low, `bowrnctl testnet refill 1000` buys test USDC with its test XLM. `failed:` stays until `bowrnctl testnet clear <alarm>`.
 
 ## Rehearsals
 

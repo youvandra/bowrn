@@ -31,6 +31,7 @@ const STATUS: Partial<Record<BowrnErrorCode, number>> = {
   destination_missing: 409,
   destination_no_usdc: 409,
   rate_limited: 429,
+  busy: 503,
   capacity_full: 503,
   paused: 503,
   stellar_unavailable: 503,
@@ -70,7 +71,8 @@ const ROUTES: Record<string, Handler> = {
   "POST /v1/offers": async ({ access, desk }, { request, body }) => {
     const { address, kind, permitVersion } = parse(offerBody, body);
     const caller = await access.admit(request, address);
-    access.countOffer(caller);
+    // Asking again from the line is still the same request.
+    if (!desk.isInLine(address)) access.countOffer(caller);
     return desk.offer(address, kind, permitVersion, caller);
   },
   "POST /v1/addresses": async ({ access, desk }, { request, body }) => {
@@ -82,10 +84,12 @@ const ROUTES: Record<string, Handler> = {
     await access.admit(request, wanted);
     return desk.status(wanted);
   },
-  "POST /v1/test-payments": async ({ access, faucet }, { request, body }) => {
+  "POST /v1/test-payments": async ({ access, desk, faucet }, { request, body }) => {
     if (!faucet) throw new BowrnError("not_allowed", { detail: "no test money here" });
     const { address } = parse(testPaymentBody, body);
-    access.countTestPayment(await access.admit(request, address));
+    const caller = await access.admit(request, address);
+    desk.requireKnown(address);
+    access.countTestPayment(caller);
     return faucet.send(address);
   },
 };

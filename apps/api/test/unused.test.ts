@@ -1,3 +1,4 @@
+import { type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { describe, expect, test } from "vitest";
 import { createOpened, LIMITS, until, type World } from "./support/world.ts";
 
@@ -28,13 +29,50 @@ describe("an address nobody uses", () => {
   });
 
   test.each([
-    ["with its own reserve", "3", 30_000_000n],
-    ["after we add the little that is missing", "1.2", 15_000_000n],
+    ["with its own reserve", "3", 35_000_000n],
+    ["after we add the little that is missing", "1.2", 17_000_000n],
   ])("more XLM than agreed: the owner keeps the address, %s", async (_name, xlm, left) => {
     const world = await createOpened();
     world.ledger.giveXlm(world.address, xlm);
     await world.stateIs("active");
     expect(await units(world, world.address)).toMatchObject({ xlm: left, sponsored: 0 });
+  });
+
+  test("more XLM than agreed during the pause: the pause is lifted with it", async () => {
+    const world = await createOpened({ BOWRN_GRACE_SECONDS: "60" });
+    await world.stateIs("frozen");
+    world.ledger.giveXlm(world.address, "2");
+    await world.stateIs("active");
+    world.ledger.deposit(world.address, "500");
+    expect(await units(world, world.address)).toEqual({
+      usdc: 5_000_000_000n,
+      xlm: 25_000_000n,
+      sponsored: 0,
+    });
+  });
+
+  test("no permit works once the owner has the address, not even one from a stolen copy", async () => {
+    const world = await createOpened();
+    const { ledger, sponsor, address, config } = world;
+    const { passphrase } = config().network;
+    const copy = world.look((store) => store.permits(1));
+    expect(copy).toHaveLength(10);
+    ledger.giveXlm(address, "500");
+    await world.stateIs("active");
+    ledger.deposit(address, "0.25");
+    ledger.skip(86_400 * 60);
+    const outcomes: string[] = [];
+    for (const { xdr } of copy) {
+      const permit = TransactionBuilder.fromXDR(xdr, passphrase) as Transaction;
+      permit.sign(sponsor);
+      const outer = TransactionBuilder.buildFeeBumpTransaction(sponsor, "1000", permit, passphrase);
+      outer.sign(sponsor);
+      const result = await ledger.submit(outer);
+      outcomes.push("codes" in result ? result.codes.join() : result.outcome);
+    }
+    // The network answers the one that was used with its first result.
+    expect(outcomes.sort()).toEqual(["applied", ...Array(9).fill("tx_bad_seq")]);
+    expect(await units(world, address)).toMatchObject({ usdc: 2_500_000n, xlm: 5_005_000_000n });
   });
 
   test("XLM that arrives just before the closing is given back", async () => {

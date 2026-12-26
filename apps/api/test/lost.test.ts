@@ -26,7 +26,7 @@ test.concurrent("a 504 for an opening that lands, on a server that is behind", a
     ),
   );
   expect(world.look((store) => store.loanOf(signer.address))).toMatchObject({ id: 1, state: "waiting" });
-  expect(world.look((store) => store.permits(1))).toHaveLength(8);
+  expect(world.look((store) => store.permits(1))).toHaveLength(10);
   ledger.deposit(signer.address, "5");
   await until(async () => (await ledger.account(signer.address))?.sponsoredEntries === 0);
 });

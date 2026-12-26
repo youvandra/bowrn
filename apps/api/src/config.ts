@@ -29,9 +29,11 @@ const shape = z.object({
   /** Limits for one network address, except that offers are counted for each user as well. */
   BOWRN_REQUESTS_PER_MINUTE: count.default(120),
   BOWRN_OFFERS_PER_HOUR: count.default(20),
-  /** Left empty: 3 on mainnet, where each one locks real XLM, and 20 on the testnet. */
+  /** Left empty: 3 on mainnet, where each one locks real XLM, and 10 on the testnet. */
   BOWRN_OPENINGS_PER_DAY: count.optional(),
-  BOWRN_TEST_PAYMENTS_PER_DAY: count.default(10),
+  BOWRN_TEST_PAYMENTS_PER_DAY: count.default(5),
+  /** Test payments for everybody together, so nobody can empty the faucet in a day. */
+  BOWRN_TEST_PAYMENTS_TOTAL: count.default(100),
   /** Folder in an S3 bucket for encrypted copies of the database. With it, nothing opens before it is copied. */
   BOWRN_BACKUP_URL: z.url().optional(),
   /** Holds "access key id:secret access key", allowed to add files to that folder and nothing else. */
@@ -48,7 +50,7 @@ const shape = z.object({
   BOWRN_HOST: z.string().default("127.0.0.1"),
   BOWRN_PORT: z.coerce.number().int().min(0).max(65_535).default(4100),
   /**
-   * Places for everybody together. Left empty: 50 and 20 a day on mainnet, 1000 and 300 a day on the testnet, where
+   * Places for everybody together. Left empty: 50 and 20 a day on mainnet, 1000 and 500 a day on the testnet, where
    * XLM is free and nobody signs in, so that one network address cannot take them all.
    */
   BOWRN_MAX_OPEN: count.optional(),
@@ -83,6 +85,7 @@ export interface Config {
     offersPerHour: number;
     openingsPerDay: number;
     testPaymentsPerDay: number;
+    testPaymentsTotal: number;
   };
   backup:
     | { url: string; recipient: string; credentials: { accessKeyId: string; secretAccessKey: string } }
@@ -125,8 +128,9 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     limits: {
       requestsPerMinute: values.BOWRN_REQUESTS_PER_MINUTE,
       offersPerHour: values.BOWRN_OFFERS_PER_HOUR,
-      openingsPerDay: values.BOWRN_OPENINGS_PER_DAY ?? (network === MAINNET ? 3 : 20),
+      openingsPerDay: values.BOWRN_OPENINGS_PER_DAY ?? (network === MAINNET ? 3 : 10),
       testPaymentsPerDay: values.BOWRN_TEST_PAYMENTS_PER_DAY,
+      testPaymentsTotal: values.BOWRN_TEST_PAYMENTS_TOTAL,
     },
     backup: readBackup(values),
     monitor: readMonitor(values),
@@ -134,7 +138,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     host: values.BOWRN_HOST,
     port: values.BOWRN_PORT,
     maxOpen: values.BOWRN_MAX_OPEN ?? (network === MAINNET ? 50 : 1000),
-    maxPerDay: values.BOWRN_MAX_PER_DAY ?? (network === MAINNET ? 20 : 300),
+    maxPerDay: values.BOWRN_MAX_PER_DAY ?? (network === MAINNET ? 20 : 500),
     maxCost: values.BOWRN_MAX_COST === "off" ? undefined : values.BOWRN_MAX_COST,
     xlmFloor: values.BOWRN_XLM_FLOOR,
     terms: {
