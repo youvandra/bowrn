@@ -1,25 +1,25 @@
-import type { AddressStatus, PaymentRequest } from "@bowrn/sdk";
+import { type AddressStatus, BowrnError, type PaymentRequest } from "@bowrn/sdk";
 import { fromUnits, toUnits } from "@bowrn/sdk/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useNavigate } from "react-router";
 import { useSignedIn } from "../../session/session.ts";
+import { CopyButton } from "../../ui/CopyButton.tsx";
 import { config } from "../../wallet/config.ts";
-import { explain, fieldOf } from "../../wallet/explain.ts";
-import { FailureNotice } from "../../wallet/FailureNotice.tsx";
-import { showFailure } from "../../wallet/failure.ts";
-import type { Transfer } from "../../wallet/history.ts";
 import {
   type Draft,
   type DraftErrors,
   EMPTY_DRAFT,
+  keepDraft,
+  keptDraft,
   problemOf,
   readDraft,
-  resume,
-  type SavedPayment,
-  savedPayment,
-  send,
-} from "../../wallet/payment.ts";
+} from "../../wallet/draft.ts";
+import { explain, fieldOf } from "../../wallet/explain.ts";
+import { FailureNotice } from "../../wallet/FailureNotice.tsx";
+import { showFailure } from "../../wallet/failure.ts";
+import type { Transfer } from "../../wallet/history.ts";
+import { resume, type SavedPayment, savedPayment, send } from "../../wallet/payment.ts";
 import { useBowrn, useHistory } from "../../wallet/wallet.ts";
 import { type Outcome, ResultScreen } from "../screens/Result.tsx";
 import { type Receiver, ReviewScreen, SendScreen } from "../screens/Send.tsx";
@@ -34,7 +34,9 @@ export function SendPages({ status }: { status: AddressStatus }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const history = useHistory(address);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(() => keptDraft(address));
+  // A reload does not come by here. Leaving Send does, and then the payment is given up.
+  useEffect(() => () => keepDraft(address, undefined), [address]);
   const [request, setRequest] = useState<PaymentRequest>();
   const [errors, setErrors] = useState<DraftErrors>({});
   const [current, setCurrent] = useState<{ saved: SavedPayment; outcome: Outcome } | undefined>(() => {
@@ -42,9 +44,14 @@ export function SendPages({ status }: { status: AddressStatus }) {
     return saved && { saved, outcome: "unknown" };
   });
 
-  const connect = async () => bowrn.connect({ signer: await signer() });
+  // Asks Stellar only, so paying works while the bowrn service is down.
+  const connect = async () => bowrn.account({ signer: await signer() });
   const finish = (outcome: Outcome) => {
     setCurrent((before) => before && { ...before, outcome });
+    if (outcome === "confirmed") {
+      setDraft(EMPTY_DRAFT);
+      keepDraft(address, undefined);
+    }
     void client.invalidateQueries();
   };
   const outcomeOf = ({ status }: { status: "confirmed" | "failed" | "pending" }): Outcome =>
@@ -87,10 +94,15 @@ export function SendPages({ status }: { status: AddressStatus }) {
 
   const review = (typed: Draft) => {
     setDraft(typed);
-    const found = { to: problemOf("to", typed, usdc), amount: problemOf("amount", typed, usdc) };
+    const found = {
+      to: problemOf("to", typed, status),
+      amount: problemOf("amount", typed, status),
+      memo: problemOf("memo", typed, status),
+    };
     setErrors(found);
     const wanted = readDraft(typed);
-    if (wanted && !found.to && !found.amount) {
+    if (wanted && !found.to && !found.amount && !found.memo) {
+      keepDraft(address, typed);
       check.mutate(wanted, {
         // Given here and not above, so it does not pull back someone who has left the page.
         onSuccess: () => {
@@ -109,10 +121,10 @@ export function SendPages({ status }: { status: AddressStatus }) {
         index
         element={unlessOpen(
           <SendScreen
-            available={usdc}
+            payer={status}
             draft={draft}
             errors={errors}
-            notice={<FailureNotice error={!fieldOf(check.error) && check.error} />}
+            notice={<PayFailure address={address} error={!fieldOf(check.error) && check.error} />}
             isBusy={check.isPending}
             onErrors={setErrors}
             onReview={review}
@@ -128,7 +140,7 @@ export function SendPages({ status }: { status: AddressStatus }) {
               left={leftAfter(usdc, request.amount)}
               receiver={receiverOf(request.to, history)}
               isBusy={payment.isPending}
-              notice={<FailureNotice error={payment.error} />}
+              notice={<PayFailure address={address} error={payment.error} />}
               onSend={() => payment.mutate(request)}
             />
           ) : (
@@ -154,6 +166,21 @@ export function SendPages({ status }: { status: AddressStatus }) {
     </Routes>
   );
 }
+
+/** What keeps a payment from leaving. Missing XLM has to be sent here, so the address is offered with it. */
+const PayFailure = ({ address, error }: { address: string; error: unknown }) => (
+  <FailureNotice
+    error={error}
+    action={
+      error instanceof BowrnError &&
+      error.code === "insufficient_xlm" && (
+        <CopyButton size="small" text={address}>
+          Copy Address
+        </CopyButton>
+      )
+    }
+  />
+);
 
 function leftAfter(balance: string, amount: string): string {
   const left = toUnits(balance) - toUnits(amount);

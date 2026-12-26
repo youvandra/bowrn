@@ -44,6 +44,7 @@ export const ERRORS = {
     message: "The address has too little spare XLM for the network fee.",
   },
   timeout: { retryable: true, message: "The wait ended before anything happened." },
+  stellar_unavailable: { retryable: true, message: "Stellar did not answer. Nothing was signed." },
   unavailable: { retryable: true, message: "The service or the network did not answer." },
 } as const;
 

@@ -5,6 +5,7 @@ import {
   PenLine,
   ReceiptText,
   RotateCw,
+  StickyNote,
   UserRound,
   X,
 } from "lucide-react";
@@ -56,12 +57,13 @@ interface ResultProps {
   outcome: Outcome;
   amount: string;
   to: string;
+  memo?: string | undefined;
   hash: string;
   explorer: string;
   onCheck: () => void;
 }
 
-export function ResultScreen({ outcome, amount, to, hash, explorer, onCheck }: ResultProps) {
+export function ResultScreen({ outcome, amount, to, memo, hash, explorer, onCheck }: ResultProps) {
   const { title, text } = TEXTS[outcome];
   return (
     <Page
@@ -105,6 +107,7 @@ export function ResultScreen({ outcome, amount, to, hash, explorer, onCheck }: R
             </span>,
             UserRound,
           ],
+          ...(memo ? [["Memo", memo, StickyNote] as const] : []),
           [
             "Receipt",
             <a

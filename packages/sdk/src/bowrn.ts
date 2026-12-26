@@ -67,6 +67,11 @@ export class Bowrn {
     return this.#account(signer);
   }
 
+  /** The same without asking the service, so a program that knows its address can pay while the service is down. */
+  account({ signer }: { signer: Signer }): Account {
+    return this.#account(signer);
+  }
+
   /** Lifts the pause on an unused address and starts its idle time again, under the consent given here. */
   async restore(request: OpenRequest): Promise<Account> {
     await this.#agree("restore", request);

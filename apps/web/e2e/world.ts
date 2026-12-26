@@ -46,7 +46,7 @@ export const STATES = {
   },
 } satisfies Record<string, AddressStatus>;
 
-const account = (id: string, usdc: string) => ({
+const account = (id: string, usdc: string, xlm = "1.6000000") => ({
   id,
   account_id: id,
   sequence: "1",
@@ -58,7 +58,7 @@ const account = (id: string, usdc: string) => ({
   balances: [
     {
       asset_type: "native",
-      balance: "1.6000000",
+      balance: xlm,
       buying_liabilities: "0.0000000",
       selling_liabilities: "0.0000000",
     },
@@ -93,6 +93,10 @@ export interface World {
   refusal: { code: string; retryAfter?: number };
   /** Whether Stellar answers with the payments of an address. */
   history: "there" | "down";
+  /** XLM the address holds on Stellar. */
+  xlm?: string;
+  /** Set while Stellar does not answer at all. */
+  stellar?: "down";
   /** An address that answers a payment without a memo with a refusal. */
   needsMemo?: boolean;
   /** How long Stellar takes to describe the receiver, in milliseconds. */
@@ -142,13 +146,14 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
 function answerStellar(route: Route, world: World) {
   const request = route.request();
   const path = new URL(request.url()).pathname;
+  if (world.stellar === "down") return route.abort();
   if (path === "/fee_stats") return json(route, { fee_charged: { p80: "100" } });
   if (path === "/ledgers")
     return json(route, { _embedded: { records: [{ sequence: 9, closed_at: new Date().toISOString() }] } });
   if (path === `/accounts/${address}/payments` && world.history === "down") return route.abort();
   if (path === `/accounts/${address}/payments`)
     return json(route, { _embedded: { records: paymentsOf(world) } });
-  if (path === `/accounts/${address}`) return json(route, account(address, "19.7500000"));
+  if (path === `/accounts/${address}`) return json(route, account(address, "19.7500000", world.xlm));
   if (path === `/accounts/${shop}`) {
     const answer = {
       ...account(shop, "0.0000000"),

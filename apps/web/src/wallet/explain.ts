@@ -28,6 +28,7 @@ const FAILURES: Partial<Record<BowrnErrorCode, Failure>> = {
     "It was opened outside bowrn, in another Stellar wallet.",
   ),
   not_active: passes("Send turns on after your first deposit"),
+  // What is typed was explained at its field before. These are for what only the SDK refuses.
   bad_amount: stays("Write an amount above zero, such as 8 or 1,000.50."),
   bad_destination: stays("This is not a Stellar address you can pay."),
   destination_missing: stays("This address isn’t open on Stellar, so it can’t receive USDC."),
@@ -37,7 +38,7 @@ const FAILURES: Partial<Record<BowrnErrorCode, Failure>> = {
   insufficient_usdc: stays("That is more than you have."),
   insufficient_xlm: stays(
     "Too little XLM for the network fee",
-    "Your address needs a little more than its 1.5 XLM reserve.",
+    "Send 1 XLM to your address from another wallet or an exchange. It lasts for at least 100 payments.",
   ),
   bad_offer: stays(
     "bowrn’s answer was refused",
@@ -49,13 +50,16 @@ const FAILURES: Partial<Record<BowrnErrorCode, Failure>> = {
   ),
 };
 const UNKNOWN = passes("Something went wrong");
+const OFFLINE = passes("You’re offline", "Check your connection.");
 
 export function explain(error: unknown): Failure {
   if (!(error instanceof BowrnError)) return UNKNOWN;
   if (error.code === "unavailable")
+    return navigator.onLine ? passes("bowrn isn’t answering", "It may be back in a moment.") : OFFLINE;
+  if (error.code === "stellar_unavailable")
     return navigator.onLine
-      ? passes("bowrn isn’t answering", "It may be back in a moment.")
-      : passes("You’re offline", "Check your connection.");
+      ? passes("Stellar isn’t answering", "Nothing was sent. Try again in a moment.")
+      : OFFLINE;
   if (error.code === "rate_limited") {
     const when = error.retryAt ? whenOf(error.retryAt) : "later";
     return passes(

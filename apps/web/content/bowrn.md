@@ -85,6 +85,7 @@ new Bowrn({
 bowrn.open({ signer, limits, onSigned? }): Promise<Account>;    // opens the address, or returns the open one
 bowrn.restore({ signer, limits, onSigned? }): Promise<Account>; // lifts the pause on an unused address
 bowrn.connect({ signer }): Promise<Account>;                    // an address opened earlier. Signs nothing
+bowrn.account({ signer }): Account;                             // the same without asking the service, for when it is down
 bowrn.terms(): Promise<Terms>;
 bowrn.openings(): Promise<"accepting" | "full" | "paused">;
 bowrn.sendTestUsdc(address): Promise<{ from: string; hash: string }>; // testnet only
@@ -215,7 +216,7 @@ const payment = await account.pay({
 });
 ```
 
-`pay` checks the receiver, signs, sends, and waits for a final answer. It talks to Stellar directly, so it works while the bowrn service is down. Payments made at the same time go one after another.
+`pay` checks the receiver, signs, sends, and waits for a final answer. It talks to Stellar directly, so it works while the bowrn service is down. After a restart, `bowrn.account({ signer })` gives you the account without asking the service. Payments made at the same time go one after another.
 
 | Status      | Meaning             | What to do                                     |
 | ----------- | ------------------- | ---------------------------------------------- |

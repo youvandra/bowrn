@@ -10,5 +10,5 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "plugins", "e2e", "*.config.ts"]
+  "include": ["src", "plugins", "test", "e2e", "*.config.ts"]
 }

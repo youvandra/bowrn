@@ -12,7 +12,7 @@ export const Facts = ({ items }: { items: Fact[] }) => (
           {Icon && <Icon className="size-5 shrink-0" aria-hidden />}
           {name}
         </dt>
-        <dd className="text-right font-medium tabular-nums">{value}</dd>
+        <dd className="min-w-0 text-right font-medium tabular-nums wrap-anywhere">{value}</dd>
       </div>
     ))}
   </dl>

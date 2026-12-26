@@ -56,7 +56,9 @@ export async function buildPayment(
     ledger.account(from),
     ledger.account(receiver),
     ledger.feePerOperation(),
-  ]);
+  ]).catch((cause: unknown) => {
+    throw new BowrnError("stellar_unavailable", { cause });
+  });
   if (!source || source.sponsoredEntries > 0) throw new BowrnError("not_active");
   checkDestination(destination, units, { own: receiver === from, named: muxed || note !== undefined });
   if (!source.usdc || source.usdc.spendable < units) throw new BowrnError("insufficient_usdc");

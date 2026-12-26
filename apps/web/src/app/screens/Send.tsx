@@ -23,7 +23,14 @@ import { Panel } from "../../ui/Panel.tsx";
 import { RowButton, Rows } from "../../ui/Row.tsx";
 import { Turning } from "../../ui/Turning.tsx";
 import { toast } from "../../ui/toast.ts";
-import { type Draft, type DraftErrors, type DraftField, problemOf } from "../../wallet/payment.ts";
+import {
+  type Draft,
+  type DraftErrors,
+  type DraftField,
+  type Payer,
+  problemOf,
+  tidyAddress,
+} from "../../wallet/draft.ts";
 import { Page } from "../Frame.tsx";
 import { readable } from "../text.ts";
 
@@ -34,7 +41,7 @@ const MEMO_TYPES = [
 ] as const;
 
 interface SendProps {
-  available: string;
+  payer: Payer;
   draft: Draft;
   errors: DraftErrors;
   /** What went wrong that belongs to no field. */
@@ -44,15 +51,7 @@ interface SendProps {
   onReview: (draft: Draft) => void;
 }
 
-export function SendScreen({
-  available,
-  draft: initial,
-  errors,
-  notice,
-  isBusy,
-  onErrors,
-  onReview,
-}: SendProps) {
+export function SendScreen({ payer, draft: initial, errors, notice, isBusy, onErrors, onReview }: SendProps) {
   const [draft, setDraft] = useState(initial);
   const [wantsMemo, setWantsMemo] = useState(initial.memo !== "");
   const hasMemo = wantsMemo || errors.memo !== undefined;
@@ -74,13 +73,22 @@ export function SendScreen({
     onErrors(Object.fromEntries(left));
   };
   const check = (field: DraftField, value: Draft = draft) =>
-    onErrors({ ...errors, [field]: problemOf(field, value, available) });
+    onErrors({ ...errors, [field]: problemOf(field, value, payer) });
+  /** Something pasted is complete, so it is checked at once. What is typed waits until the field is left. */
+  const put = (part: Partial<Draft>, field: DraftField) => {
+    change(part);
+    check(field, { ...draft, ...part });
+  };
+  /** An error that is there is about this very text, and may be an answer from Stellar, so it stays. */
+  const leave = (field: DraftField) => {
+    if (!draft[field] || errors[field]) return;
+    put(field === "to" ? { to: tidyAddress(draft.to) } : {}, field);
+  };
   const paste = async () => {
     try {
-      const to = (await navigator.clipboard.readText()).trim();
+      const to = tidyAddress(await navigator.clipboard.readText());
       if (!to) return toast.show({ tone: "info", icon: ClipboardX, title: "There is nothing to paste" });
-      change({ to });
-      check("to", { ...draft, to });
+      put({ to }, "to");
     } catch {
       toast.show({
         tone: "problem",
@@ -117,14 +125,19 @@ export function SendScreen({
           <Field
             label="To"
             isCode
+            isWhole
             placeholder="G…"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
             value={draft.to}
             error={errors.to}
-            onChange={({ target }) => change({ to: target.value })}
-            onBlur={() => draft.to && check("to")}
+            onChange={({ target, nativeEvent }) => {
+              const isPasted = "inputType" in nativeEvent && nativeEvent.inputType === "insertFromPaste";
+              if (isPasted) put({ to: tidyAddress(target.value) }, "to");
+              else change({ to: target.value });
+            }}
+            onBlur={() => leave("to")}
             beside={
               <Button look="quiet" aria-label="Paste" title="Paste" onClick={() => void paste()}>
                 <ClipboardPaste aria-hidden />
@@ -133,16 +146,16 @@ export function SendScreen({
           />
           <Field
             label="Amount in USDC"
-            hint={`${readable(available)} available`}
+            hint={`${readable(payer.usdc)} available`}
             inputMode="decimal"
             autoComplete="off"
             placeholder="0.00"
             value={draft.amount}
             error={errors.amount}
             onChange={({ target }) => change({ amount: target.value })}
-            onBlur={() => draft.amount && check("amount")}
+            onBlur={() => leave("amount")}
             beside={
-              <Button look="quiet" onClick={() => change({ amount: readable(available) })}>
+              <Button look="quiet" onClick={() => change({ amount: readable(payer.usdc) })}>
                 Max
               </Button>
             }
@@ -156,12 +169,13 @@ export function SendScreen({
               value={draft.memo}
               error={errors.memo}
               onChange={({ target }) => change({ memo: target.value })}
+              onBlur={() => leave("memo")}
               beside={
                 <Choice
                   label="Memo type"
                   options={MEMO_TYPES}
                   value={draft.memoType}
-                  onChange={({ target }) => change({ memoType: target.value as Draft["memoType"] })}
+                  onChange={({ target }) => put({ memoType: target.value as Draft["memoType"] }, "memo")}
                 />
               }
             />

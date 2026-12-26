@@ -2,6 +2,7 @@ import { ChevronDown, CircleAlert } from "lucide-react";
 import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, useId } from "react";
 
 const CONTROL = "min-h-13 rounded-control border border-field bg-surface";
+const WHOLE = "whitespace-pre-wrap break-all py-3";
 
 /** A small choice that belongs to the field beside it, so its name is only read aloud. */
 export const Choice = ({
@@ -27,31 +28,53 @@ export const Choice = ({
   </span>
 );
 
-interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
+interface FieldProps extends InputHTMLAttributes<HTMLInputElement | HTMLTextAreaElement> {
   label: string;
   hint?: string | undefined;
   error?: string | undefined;
   isCode?: boolean;
+  /** Grows with its text, so all of an address can be seen. It is still one line: Enter sends the form. */
+  isWhole?: boolean;
   /** Something that works on this field, beside it. */
   beside?: ReactNode;
 }
 
-export function Field({ label, hint, error, isCode = false, beside, ...input }: FieldProps) {
+export function Field({ label, hint, error, isCode = false, isWhole = false, beside, ...input }: FieldProps) {
   const id = useId();
   const note = error ?? hint;
+  const look = `${CONTROL} w-full min-w-0 px-4 placeholder:text-ink-2 aria-invalid:border-danger aria-invalid:outline aria-invalid:outline-danger ${isCode ? "font-mono" : ""}`;
+  const control = {
+    id,
+    ...input,
+    "aria-invalid": error !== undefined,
+    "aria-describedby": note ? `${id}-note` : undefined,
+  };
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
-      <div className="flex gap-2.5">
-        <input
-          id={id}
-          {...input}
-          aria-invalid={error !== undefined}
-          aria-describedby={note ? `${id}-note` : undefined}
-          className={`${CONTROL} w-full min-w-0 flex-1 px-4 placeholder:text-ink-2 aria-invalid:border-danger aria-invalid:outline aria-invalid:outline-danger ${isCode ? "font-mono" : ""}`}
-        />
+      <div className="flex items-start gap-2.5">
+        {isWhole ? (
+          <span className="grid min-w-0 flex-1 *:col-start-1 *:row-start-1">
+            {/* The same text, unseen, gives the field its height in every browser. */}
+            <span aria-hidden className={`${look} ${WHOLE} invisible`}>
+              {`${input.value} `}
+            </span>
+            <textarea
+              {...control}
+              rows={1}
+              className={`${look} ${WHOLE} resize-none overflow-hidden`}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }}
+            />
+          </span>
+        ) : (
+          <input {...control} className={`${look} flex-1`} />
+        )}
         {beside}
       </div>
       {note && (

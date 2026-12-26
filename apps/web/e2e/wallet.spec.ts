@@ -50,9 +50,9 @@ test("a payment that is refused says so, and leaves the one before it alone", as
   await page.getByLabel("Amount in USDC").fill("3");
   await page.getByRole("button", { name: "Review" }).click();
   await expect(page.getByRole("button", { name: /^Send 3/ })).toBeVisible();
-  world.status = "down";
+  world.stellar = "down";
   await page.getByRole("button", { name: /^Send 3/ }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "isn’t answering" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Stellar isn’t answering" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Check your payment" })).toBeVisible();
   expect(world.sent).toHaveLength(1);
 });
@@ -80,7 +80,7 @@ test("an amount that reads two ways is refused", async ({ page }) => {
   await page.getByLabel("To", { exact: true }).fill(shop);
   await page.getByLabel("Amount in USDC").fill("1,50");
   await page.getByRole("button", { name: "Review" }).click();
-  await expect(page.getByText("Write an amount above zero")).toBeVisible();
+  await expect(page.getByText("Write decimals with a point")).toBeVisible();
 });
 
 test("the opening fee is listed once, though Stellar and the service name it differently", async ({
@@ -325,9 +325,9 @@ test("a wrong field says so before the review, and only until it is changed", as
   const amount = page.getByLabel("Amount in USDC");
   await to.fill("GABC");
   await amount.fill("50");
-  await expect(page.getByText("This is not a Stellar address")).toBeVisible();
+  await expect(page.getByText("A part of this address is missing")).toBeVisible();
   await to.fill(shop);
-  await expect(page.getByText("This is not a Stellar address")).toHaveCount(0);
+  await expect(page.getByText("A part of this address is missing")).toHaveCount(0);
   await expect(page.getByText("That is more than you have")).toBeVisible();
   await page.getByRole("button", { name: "Max" }).click();
   await expect(page.getByText("That is more than you have")).toHaveCount(0);
@@ -460,4 +460,85 @@ test("the logo is in the top left corner on a wide screen, and never there twice
   const place = await logo.boundingBox();
   expect(place?.x).toBeLessThan(40);
   expect(place?.y).toBeLessThan(40);
+});
+
+test("an active address pays while the bowrn service is down, also after a reload", async ({ page }) => {
+  const world = await createWorld(page, { status: "down" });
+  await page.goto("/app");
+  await expect(page.getByText("19.75")).toBeVisible();
+  await pay(page);
+  await expect(page.getByRole("heading", { name: "8.00 USDC sent" })).toBeVisible();
+  expect(world.sent).toHaveLength(1);
+});
+
+test("an address that is copied by hand is the address, once", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/settings");
+  await page.locator("p.font-mono").click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.goto("/app/send");
+  const to = page.getByLabel("To", { exact: true });
+  await to.click();
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect(to).toHaveValue(address);
+  await expect(page.getByText("This is your own address")).toBeVisible();
+});
+
+test("a pasted address is seen whole, and Enter goes on", async ({ page }) => {
+  await createWorld(page);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/app/send");
+  const to = page.getByLabel("To", { exact: true });
+  await to.fill(shop.toLowerCase());
+  await page.getByLabel("Amount in USDC").fill("8");
+  await expect(to).toHaveValue(shop);
+  expect(await to.evaluate((field) => field.scrollHeight - field.clientHeight)).toBeLessThanOrEqual(0);
+  await to.press("Enter");
+  await expect(page.getByRole("heading", { name: "Check your payment" })).toBeVisible();
+});
+
+test("a reload of the review keeps what was typed, and leaving Send forgets it", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/send");
+  const to = page.getByLabel("To", { exact: true });
+  await to.fill(shop);
+  await page.getByLabel("Amount in USDC").fill("8");
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("heading", { name: "Check your payment" })).toBeVisible();
+  await page.reload();
+  await expect(to).toHaveValue(shop);
+  await expect(page.getByLabel("Amount in USDC")).toHaveValue("8");
+  await page.getByRole("link", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Send", exact: true }).click();
+  await expect(to).toHaveValue("");
+});
+
+test("the receipt has the memo", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/send");
+  await page.getByLabel("To", { exact: true }).fill(shop);
+  await page.getByLabel("Amount in USDC").fill("8");
+  await page.getByRole("button", { name: /Add a Memo/ }).click();
+  await page.getByLabel("Memo", { exact: true }).fill("order 42");
+  await page.getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: /^Send 8/ }).click();
+  await expect(page.getByRole("heading", { name: "8.00 USDC sent" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "order 42" })).toBeVisible();
+});
+
+test("a review that Stellar does not answer says so", async ({ page }) => {
+  const world = await createWorld(page);
+  await page.goto("/app/send");
+  await page.getByLabel("To", { exact: true }).fill(shop);
+  await page.getByLabel("Amount in USDC").fill("8");
+  world.stellar = "down";
+  await page.getByRole("button", { name: "Review" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Stellar isn’t answering" })).toBeVisible();
+});
+
+test("without USDC, Send says why it is off", async ({ page }) => {
+  await createWorld(page, { status: { ...STATES.active, usdc: "0.0000000" } });
+  await page.goto("/app");
+  await page.getByRole("button", { name: "Send", exact: true }).click(SWITCHED_OFF);
+  await expect(page.getByText("You have no USDC to send")).toBeVisible();
 });

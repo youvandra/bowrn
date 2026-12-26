@@ -1,5 +1,6 @@
 import { type AddressStatus, Bowrn, BowrnError, type Terms } from "@bowrn/sdk";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { fromUnits, horizonLedger } from "@bowrn/sdk/protocol";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { type SignedIn, useSignedIn } from "../session/session.ts";
 import { config } from "./config.ts";
@@ -29,23 +30,38 @@ const HISTORY_MS = 15_000;
 export function useStatus() {
   const { address } = useSignedIn();
   const bowrn = useBowrn();
+  const client = useQueryClient();
   return useQuery<Status>({
     // A new key gets a new address. The page stays while its status is read.
     placeholderData: keepPreviousData,
     queryKey: statusKey(address),
-    queryFn: () => (address ? readStatus(bowrn, address) : null),
+    queryFn: () =>
+      address ? readStatus(bowrn, address, client.getQueryData<Status>(statusKey(address))) : null,
     refetchInterval: ({ state }) => (state.data?.state === "waiting" ? WAITING_MS : SETTLED_MS),
   });
 }
 
 /** Nothing is signed here, so the key is not needed. */
-async function readStatus(bowrn: Bowrn, address: string): Promise<Status> {
+async function readStatus(bowrn: Bowrn, address: string, last: Status | undefined): Promise<Status> {
   try {
-    return await (await bowrn.connect({ signer: { address, sign: refuse } })).status();
+    return await bowrn.account({ signer: { address, sign: refuse } }).status();
   } catch (error) {
-    if (error instanceof BowrnError && error.code === "not_found") return null;
-    throw error;
+    if (!(error instanceof BowrnError)) throw error;
+    if (error.code === "not_found") return null;
+    const active = error.code === "unavailable" && (await readActive(address).catch(() => undefined));
+    if (!active) throw error;
+    return { ...active, events: last?.events ?? [] };
   }
+}
+
+const ledger = horizonLedger(config.network);
+
+/** An active address does not depend on bowrn: Stellar alone knows what it holds. */
+async function readActive(address: string) {
+  const account = await ledger.account(address);
+  if (!account?.usdc || account.sponsoredEntries > 0) return undefined;
+  const { usdc, xlm } = account;
+  return { address, state: "active" as const, usdc: fromUnits(usdc.balance), xlm: fromUnits(xlm) };
 }
 const refuse = () => Promise.reject(new Error("Reading a status signs nothing."));
 

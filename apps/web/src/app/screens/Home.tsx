@@ -3,7 +3,7 @@ import { fromUnits, toUnits } from "@bowrn/sdk/protocol";
 import { ArrowDownLeft, ArrowUpRight, CalendarPlus, CalendarX, Fuel, Lock, LockOpen } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Button, ButtonLink } from "../../ui/Button.tsx";
+import { type Block, Button, ButtonLink } from "../../ui/Button.tsx";
 import { Days } from "../../ui/Days.tsx";
 import { Explained } from "../../ui/Explained.tsx";
 import { Facts } from "../../ui/Facts.tsx";
@@ -65,13 +65,13 @@ function describe(status: AddressStatus, isPaid: boolean): Record<"title" | "tex
         text: (
           <Live>{isPaid ? "Arrived. Paying the opening fee" : "Open, waiting for its first deposit"}</Live>
         ),
-        actions: <Actions canSend={false} />,
+        actions: <Actions block={NO_DEPOSIT} />,
       };
     case "active":
       return {
         title: <Balance usdc={usdc} />,
         text: <NetworkMoney xlm={xlm} />,
-        actions: <Actions canSend />,
+        actions: <Actions block={toUnits(usdc) === 0n ? NO_USDC : undefined} />,
       };
     case "frozen":
       return {
@@ -178,27 +178,33 @@ function Wait({ address, usdc, depositBefore, fee }: AddressStatus & { fee: stri
   );
 }
 
-/** Always the same two, at the same place. Send waits for the first deposit. */
-const Actions = ({ canSend }: { canSend: boolean }) => (
+const NO_DEPOSIT: Block = {
+  icon: Lock,
+  label: "Send",
+  title: "Send turns on after your first deposit",
+  text: "It pays the opening fee and brings the XLM that sending needs.",
+};
+const NO_USDC: Block = {
+  icon: Lock,
+  label: "Send",
+  title: "You have no USDC to send",
+  text: "Send turns on as soon as some arrives.",
+};
+
+/** Always the same two, at the same place. Send says why it cannot be used yet. */
+const Actions = ({ block }: { block: Block | undefined }) => (
   <div className="grid grid-cols-2 gap-2.5">
     <ButtonLink to="receive">
       <ArrowDownLeft aria-hidden />
       Receive
     </ButtonLink>
-    {canSend ? (
+    {block ? (
+      <Button block={block} />
+    ) : (
       <ButtonLink to="send" look="quiet">
         <ArrowUpRight aria-hidden />
         Send
       </ButtonLink>
-    ) : (
-      <Button
-        block={{
-          icon: Lock,
-          label: "Send",
-          title: "Send turns on after your first deposit",
-          text: "It pays the opening fee and brings the XLM that sending needs.",
-        }}
-      />
     )}
   </div>
 );

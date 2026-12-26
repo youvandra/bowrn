@@ -1,7 +1,7 @@
 import { Keypair, MuxedAccount, Account as Source, TransactionBuilder } from "@stellar/stellar-sdk";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { Account } from "../src/account.ts";
-import { type BowrnErrorCode, type PaymentRequest, TESTNET } from "../src/index.ts";
+import { Bowrn, type BowrnErrorCode, type PaymentRequest, TESTNET } from "../src/index.ts";
 import { Service } from "../src/service.ts";
 import { FakeLedger, type Funding } from "./support/ledger.ts";
 import { randomSigner } from "./support/world.ts";
@@ -47,6 +47,22 @@ test("a payment can be checked without signing it", async () => {
   });
   expect(signer.signed).toBe(0);
   expect(await received()).toBe(0n);
+});
+
+test("a check that Stellar does not answer says so", async () => {
+  const { account, ledger } = setup();
+  vi.spyOn(ledger, "feePerOperation").mockRejectedValue(new Error("503"));
+  await expect(account.checkPayment({ to: shop, amount: "8" })).rejects.toMatchObject({
+    code: "stellar_unavailable",
+    retryable: true,
+  });
+});
+
+test("an address that is known pays without asking the service", async () => {
+  const { ledger, signer, received } = setup();
+  const bowrn = new Bowrn({ url: "http://127.0.0.1:9", sponsor: shop, ledger });
+  await finish(bowrn.account({ signer }).pay({ to: shop, amount: "8" }));
+  expect(await received()).toBe(80_000_000n);
 });
 
 describe("one payment, whatever happens to the answers", () => {

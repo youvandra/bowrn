@@ -33,6 +33,7 @@ const STATUS: Partial<Record<BowrnErrorCode, number>> = {
   rate_limited: 429,
   capacity_full: 503,
   paused: 503,
+  stellar_unavailable: 503,
   unavailable: 503,
 };
 
