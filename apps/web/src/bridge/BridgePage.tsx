@@ -1,15 +1,6 @@
 import type { AddressStatus } from "@bowrn/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  CircleOff,
-  Coins,
-  Hourglass,
-  PenLine,
-  PlugZap,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, CircleOff, Coins, Hourglass, PenLine, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Page } from "../app/Frame.tsx";
 import { readable, shortAddress } from "../app/text.ts";
@@ -18,8 +9,8 @@ import { type Block, Button, ButtonLink } from "../ui/Button.tsx";
 import { type Fact, Facts } from "../ui/Facts.tsx";
 import { Field } from "../ui/Field.tsx";
 import { Notice } from "../ui/Notice.tsx";
+import { RowButton, Rows } from "../ui/Row.tsx";
 import { type Step, Steps } from "../ui/Steps.tsx";
-import { Turning } from "../ui/Turning.tsx";
 import { toast } from "../ui/toast.ts";
 import { config } from "../wallet/config.ts";
 import { useTerms } from "../wallet/wallet.ts";
@@ -160,16 +151,7 @@ function Connect({ onConnected }: { onConnected: (wallet: BaseWallet) => void })
   const wallets = useWallets();
   const connecting = useMutation({ mutationFn: connect, onSuccess: onConnected, onError: showProblem });
   return (
-    <Page
-      title={TITLE}
-      back="/app/receive"
-      foot={wallets.map(({ id, name, provider }) => (
-        <Button key={id} disabled={connecting.isPending} onClick={() => connecting.mutate(provider)}>
-          {connecting.isPending && connecting.variables === provider ? <Turning /> : <PlugZap aria-hidden />}
-          Connect {name}
-        </Button>
-      ))}
-    >
+    <Page title={TITLE} back="/app/receive">
       <p className="mb-6 text-ink-2">
         Bring test USDC from Base Sepolia to your bowrn address. You need no XLM, and a little test ETH.
       </p>
@@ -179,7 +161,27 @@ function Connect({ onConnected }: { onConnected: (wallet: BaseWallet) => void })
           ["Usually takes", "Under a minute", Hourglass],
         ]}
       />
-      {wallets.length === 0 && (
+      {wallets.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 font-medium">Choose your wallet</h2>
+          <Rows>
+            {wallets.map(({ id, name, icon, provider }) => {
+              const isAsked = connecting.isPending && connecting.variables === provider;
+              return (
+                <RowButton
+                  key={id}
+                  icon={icon ?? Wallet}
+                  disabled={connecting.isPending}
+                  onClick={() => connecting.mutate(provider)}
+                  {...(isAsked && { hint: "Answer in the wallet" })}
+                >
+                  {name}
+                </RowButton>
+              );
+            })}
+          </Rows>
+        </section>
+      ) : (
         <Notice icon={Wallet} title="No Ethereum wallet in this browser" className="mt-6">
           Add one, such as MetaMask, to this browser and reload the page. Your bowrn address stays the same.
         </Notice>

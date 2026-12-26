@@ -11,7 +11,7 @@ interface Screen {
   shows: string;
   act?: (page: Page) => Promise<void>;
   /** With an Ethereum wallet in the browser. */
-  hasEthereum?: boolean;
+  ethereum?: Parameters<typeof addEthereum>[1];
 }
 
 const fillPayment = async (page: Page, to: string) => {
@@ -25,7 +25,7 @@ const pay = async (page: Page) => {
 };
 
 const agree = (page: Page) => page.getByRole("button", { name: "Agree & Open" }).click();
-const connectBase = (page: Page) => page.getByRole("button", { name: "Connect MetaMask" }).click();
+const connectBase = (page: Page) => page.getByRole("button", { name: "MetaMask" }).click();
 const bring = async (page: Page) => {
   await connectBase(page);
   await page.getByLabel("Amount in USDC").fill("5");
@@ -92,31 +92,36 @@ const SCREENS: Record<string, Screen> = {
   receive: { path: "/app/receive", shows: "From an Exchange" },
   exchange: { path: "/app/receive/exchange", shows: "Not with real USDC yet" },
   "base-no-wallet": { path: "/app/receive/base", shows: "No Ethereum wallet" },
-  "base-connect": { path: "/app/receive/base", hasEthereum: true, shows: "Connect MetaMask" },
+  "base-connect": { path: "/app/receive/base", ethereum: {}, shows: "Choose your wallet" },
+  "base-wallets": {
+    path: "/app/receive/base",
+    ethereum: { others: ["Phantom", "HashPack", "OKX Wallet", "QoreX"] },
+    shows: "HashPack",
+  },
   "base-amount": {
     path: "/app/receive/base",
     world: { status: STATES.waiting },
-    hasEthereum: true,
+    ethereum: {},
     shows: "20.00 available on Base",
     act: connectBase,
   },
   "base-progress": {
     path: "/app/receive/base",
-    hasEthereum: true,
+    ethereum: {},
     shows: "You can close this page",
     act: bring,
   },
   "base-arrived": {
     path: "/app/receive/base",
     world: { arrival: ARRIVED },
-    hasEthereum: true,
+    ethereum: {},
     shows: "4.99935 USDC arrived",
     act: bring,
   },
   "base-refused": {
     path: "/app/receive/base",
     world: { arrival: { state: "refused" } },
-    hasEthereum: true,
+    ethereum: {},
     shows: "can’t finish this",
     act: bring,
   },
@@ -172,7 +177,7 @@ const SCREENS: Record<string, Screen> = {
   },
 };
 
-for (const [name, { path, world, isSignedOut = false, shows, act, hasEthereum }] of Object.entries(SCREENS)) {
+for (const [name, { path, world, isSignedOut = false, shows, act, ethereum }] of Object.entries(SCREENS)) {
   test(`${name} fits its window and can be used by everyone`, async ({ page }, { project }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -180,7 +185,7 @@ for (const [name, { path, world, isSignedOut = false, shows, act, hasEthereum }]
       if (message.text().includes("Content Security Policy")) errors.push(message.text());
     });
     await createWorld(page, world, !isSignedOut);
-    if (hasEthereum) await addEthereum(page);
+    if (ethereum) await addEthereum(page, ethereum);
     await page.goto(path);
     await act?.(page);
     await expect(page.getByText(shows).first()).toBeVisible({ timeout: 15_000 });

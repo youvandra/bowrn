@@ -13,6 +13,8 @@ interface Behaviour {
   reverts?: boolean;
   /** The amount was approved before. */
   isApproved?: boolean;
+  /** Other wallets in the same browser. */
+  others?: string[];
 }
 export interface Sent {
   to: string;
@@ -22,7 +24,7 @@ export interface Sent {
 /** An Ethereum wallet in the browser that says yes to everything, unless told otherwise. It starts on another chain. */
 export async function addEthereum(page: Page, behaviour: Behaviour = {}) {
   await page.addInitScript(
-    ({ usdc = 20_000_000, eth = 1, refuses, reverts, isApproved, owner, burn }) => {
+    ({ usdc = 20_000_000, eth = 1, refuses, reverts, isApproved, others = [], owner, burn }) => {
       const sent: { to: string; data: string }[] = [];
       const word = (value: number) => `0x${value.toString(16).padStart(64, "0")}`;
       let chain = "0x1";
@@ -83,15 +85,23 @@ export async function addEthereum(page: Page, behaviour: Behaviour = {}) {
         removeListener: () => undefined,
       };
       Object.assign(globalThis, { sentOnBase: sent });
-      const announce = () =>
+      const logo = (color: string) =>
+        `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${color}"/></svg>`)}`;
+      const announceOne = (name: string, index: number) =>
         dispatchEvent(
           new CustomEvent("eip6963:announceProvider", {
             detail: Object.freeze({
-              info: { uuid: "test", name: "MetaMask", icon: "", rdns: "test" },
+              info: {
+                uuid: name,
+                name,
+                icon: logo(["orange", "purple", "black", "teal", "navy"][index] ?? "gray"),
+                rdns: name,
+              },
               provider,
             }),
           }),
         );
+      const announce = () => ["MetaMask", ...others].forEach(announceOne);
       addEventListener("eip6963:requestProvider", announce);
       announce();
     },

@@ -69,7 +69,7 @@ try {
 
   await page.getByRole("link", { name: "Receive" }).click();
   await page.getByRole("link", { name: "From Base" }).click();
-  await press("Connect Browser Wallet");
+  await press("Browser Wallet");
   await page.getByLabel("Amount in USDC").fill("2");
   await press("Bring USDC");
   await page.getByText("You can close this page").waitFor();

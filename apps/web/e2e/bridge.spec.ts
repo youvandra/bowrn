@@ -8,7 +8,7 @@ const open = async (page: Page) => {
   await page.getByRole("link", { name: "From Base" }).click();
 };
 const bring = async (page: Page, amount = "5") => {
-  await page.getByRole("button", { name: "Connect MetaMask" }).click();
+  await page.getByRole("button", { name: "MetaMask" }).click();
   await page.getByLabel("Amount in USDC").fill(amount);
   await page.getByRole("button", { name: "Bring USDC" }).click();
 };
@@ -41,7 +41,7 @@ test("USDC from Base goes to this address, and the page follows it until it is t
   await page.getByRole("link", { name: "Done" }).click();
   await expect(page.getByText("19.75")).toBeVisible();
   await open(page);
-  await expect(page.getByRole("button", { name: "Connect MetaMask" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "MetaMask" })).toBeVisible();
 });
 
 test("a transfer goes on after a reload, and while bowrn is silent", async ({ page }) => {
@@ -64,7 +64,7 @@ test("nothing leaves Base while bowrn cannot finish a transfer", async ({ page }
   const world = await createWorld(page, { isBridgeReady: false });
   const sent = await addEthereum(page);
   await open(page);
-  await page.getByRole("button", { name: "Connect MetaMask" }).click();
+  await page.getByRole("button", { name: "MetaMask" }).click();
   await page.getByLabel("Amount in USDC").fill("5");
   await page.getByRole("button", { name: "Not available right now" }).click({ force: true });
   await expect(page.getByText("bowrn can’t finish transfers right now")).toBeVisible();
@@ -72,7 +72,7 @@ test("nothing leaves Base while bowrn cannot finish a transfer", async ({ page }
   // It stops being ready after the page has looked, and before the button is pressed.
   world.isBridgeReady = true;
   await page.reload();
-  await page.getByRole("button", { name: "Connect MetaMask" }).click();
+  await page.getByRole("button", { name: "MetaMask" }).click();
   await page.getByLabel("Amount in USDC").fill("5");
   await expect(page.getByRole("button", { name: "Bring USDC" })).toBeEnabled();
   world.isBridgeReady = false;
@@ -96,7 +96,7 @@ for (const [name, behaviour, says, count] of [
     await expect(page.getByRole("button", { name: "Bring USDC" })).toBeVisible();
     expect(await sent()).toHaveLength(count);
     await page.reload();
-    await expect(page.getByRole("button", { name: "Connect MetaMask" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "MetaMask" })).toBeVisible();
   });
 }
 

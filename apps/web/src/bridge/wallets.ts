@@ -4,12 +4,16 @@ import type { EIP1193Provider } from "viem";
 export interface FoundWallet {
   id: string;
   name: string;
+  /** Its own logo, inside the text of the address, so nothing is loaded from elsewhere. */
+  icon: string | undefined;
   provider: EIP1193Provider;
 }
 interface Announcement {
-  info: { uuid: string; name: string };
+  info: { uuid: string; name: string; icon?: string };
   provider: EIP1193Provider;
 }
+
+const logoOf = (icon = "") => (icon.startsWith("data:image/") ? icon : undefined);
 
 /** The Ethereum wallets in this browser. Each one answers with its name (EIP-6963). An older one is only there. */
 export function useWallets(): FoundWallet[] {
@@ -20,7 +24,9 @@ export function useWallets(): FoundWallet[] {
       setWallets((known) =>
         known.some(({ id }) => id === info.uuid)
           ? known
-          : [...known, { id: info.uuid, name: info.name, provider }],
+          : [...known, { id: info.uuid, name: info.name, icon: logoOf(info.icon), provider }].sort((a, b) =>
+              a.name.localeCompare(b.name),
+            ),
       );
     };
     addEventListener("eip6963:announceProvider", hear);
@@ -29,5 +35,5 @@ export function useWallets(): FoundWallet[] {
   }, []);
   const older = (globalThis as { ethereum?: EIP1193Provider }).ethereum;
   if (wallets.length > 0 || !older) return wallets;
-  return [{ id: "browser", name: "Browser Wallet", provider: older }];
+  return [{ id: "browser", name: "Browser Wallet", icon: undefined, provider: older }];
 }
