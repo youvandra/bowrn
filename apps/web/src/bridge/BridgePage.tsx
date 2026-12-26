@@ -1,16 +1,26 @@
 import type { AddressStatus } from "@bowrn/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight, CircleOff, Coins, Hourglass, PenLine, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Blocks,
+  CircleOff,
+  Coins,
+  Hourglass,
+  PenLine,
+  PlugZap,
+  Wallet,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Page } from "../app/Frame.tsx";
 import { readable, shortAddress } from "../app/text.ts";
 import { useSignedIn } from "../session/session.ts";
 import { type Block, Button, ButtonLink } from "../ui/Button.tsx";
 import { type Fact, Facts } from "../ui/Facts.tsx";
-import { Field } from "../ui/Field.tsx";
+import { Field, PictureChoice } from "../ui/Field.tsx";
 import { Notice } from "../ui/Notice.tsx";
-import { RowButton, Rows } from "../ui/Row.tsx";
 import { type Step, Steps } from "../ui/Steps.tsx";
+import { Turning } from "../ui/Turning.tsx";
 import { toast } from "../ui/toast.ts";
 import { config } from "../wallet/config.ts";
 import { useTerms } from "../wallet/wallet.ts";
@@ -25,7 +35,7 @@ import {
   useReady,
 } from "./arrival.ts";
 import { BaseFailure, type BaseWallet, connect, feeLimitOf, type Problem } from "./base.ts";
-import { useWallets } from "./wallets.ts";
+import { useChosenWallet, useWallets } from "./wallets.ts";
 
 const TITLE = "From Base";
 const BASESCAN = "https://sepolia.basescan.org/tx/";
@@ -147,45 +157,64 @@ function useLeaveWarning(isNeeded: boolean) {
   }, [isNeeded]);
 }
 
+const NO_WALLET: Block = {
+  icon: Wallet,
+  label: "Connect",
+  title: "No Ethereum wallet in this browser",
+  text: "Add one, such as MetaMask, and reload the page.",
+};
+
+const Logo = ({ icon }: { icon: string | undefined }) =>
+  icon ? (
+    <img src={icon} alt="" className="size-7 rounded-plate" />
+  ) : (
+    <Wallet className="size-5 text-ink-2" aria-hidden />
+  );
+
+/** One button that stays the same, whatever wallets there are. */
 function Connect({ onConnected }: { onConnected: (wallet: BaseWallet) => void }) {
   const wallets = useWallets();
+  const [chosen, choose] = useChosenWallet(wallets);
   const connecting = useMutation({ mutationFn: connect, onSuccess: onConnected, onError: showProblem });
   return (
-    <Page title={TITLE} back="/app/receive">
+    <Page
+      title={TITLE}
+      back="/app/receive"
+      foot={
+        chosen ? (
+          <Button disabled={connecting.isPending} onClick={() => connecting.mutate(chosen.provider)}>
+            {connecting.isPending ? <Turning /> : <PlugZap aria-hidden />}
+            {connecting.isPending ? "Answer in your wallet" : "Connect"}
+          </Button>
+        ) : (
+          <Button block={NO_WALLET} />
+        )
+      }
+    >
       <p className="mb-6 text-ink-2">
         Bring test USDC from Base Sepolia to your bowrn address. You need no XLM, and a little test ETH.
       </p>
-      <Facts
-        items={[
-          ["From", "Base Sepolia", Wallet],
-          ["Usually takes", "Under a minute", Hourglass],
-        ]}
-      />
-      {wallets.length > 0 ? (
-        <section className="mt-8">
-          <h2 className="mb-3 font-medium">Choose your wallet</h2>
-          <Rows>
-            {wallets.map(({ id, name, icon, provider }) => {
-              const isAsked = connecting.isPending && connecting.variables === provider;
-              return (
-                <RowButton
-                  key={id}
-                  icon={icon ?? Wallet}
-                  disabled={connecting.isPending}
-                  onClick={() => connecting.mutate(provider)}
-                  {...(isAsked && { hint: "Answer in the wallet" })}
-                >
-                  {name}
-                </RowButton>
-              );
-            })}
-          </Rows>
-        </section>
+      {chosen ? (
+        <PictureChoice
+          label="Wallet"
+          picture={<Logo icon={chosen.icon} />}
+          options={wallets.map(({ name }) => [name, name])}
+          value={chosen.name}
+          onChange={choose}
+        />
       ) : (
-        <Notice icon={Wallet} title="No Ethereum wallet in this browser" className="mt-6">
+        <Notice icon={Wallet} title="No Ethereum wallet in this browser">
           Add one, such as MetaMask, to this browser and reload the page. Your bowrn address stays the same.
         </Notice>
       )}
+      <div className="mt-6">
+        <Facts
+          items={[
+            ["From", "Base Sepolia", Blocks],
+            ["Usually takes", "Under a minute", Hourglass],
+          ]}
+        />
+      </div>
     </Page>
   );
 }

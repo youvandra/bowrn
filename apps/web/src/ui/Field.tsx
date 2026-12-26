@@ -4,6 +4,47 @@ import { type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, us
 const CONTROL = "min-h-13 rounded-control border border-field bg-surface";
 const WHOLE = "whitespace-pre-wrap break-all py-3";
 
+/** One out of several things that have a picture. */
+export const PictureChoice = ({
+  label,
+  picture,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  /** Of what is chosen now. */
+  picture: ReactNode;
+  options: readonly (readonly [value: string, name: string])[];
+  value: string;
+  onChange: (value: string) => void;
+}) => {
+  const id = useId();
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="font-medium">
+        {label}
+      </label>
+      <span className="relative flex items-center">
+        <span className="pointer-events-none absolute left-4 flex">{picture}</span>
+        <select
+          id={id}
+          value={value}
+          onChange={({ target }) => onChange(target.value)}
+          className={`${CONTROL} w-full appearance-none pr-11 pl-14 font-medium`}
+        >
+          {options.map(([option, name]) => (
+            <option key={option} value={option}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="pointer-events-none absolute right-4 size-5 text-ink-2" aria-hidden />
+      </span>
+    </div>
+  );
+};
+
 /** A small choice that belongs to the field beside it, so its name is only read aloud. */
 export const Choice = ({
   label,

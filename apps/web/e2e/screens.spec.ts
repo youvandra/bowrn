@@ -25,7 +25,7 @@ const pay = async (page: Page) => {
 };
 
 const agree = (page: Page) => page.getByRole("button", { name: "Agree & Open" }).click();
-const connectBase = (page: Page) => page.getByRole("button", { name: "MetaMask" }).click();
+const connectBase = (page: Page) => page.getByRole("button", { name: "Connect" }).click();
 const bring = async (page: Page) => {
   await connectBase(page);
   await page.getByLabel("Amount in USDC").fill("5");
@@ -92,11 +92,11 @@ const SCREENS: Record<string, Screen> = {
   receive: { path: "/app/receive", shows: "From an Exchange" },
   exchange: { path: "/app/receive/exchange", shows: "Not with real USDC yet" },
   "base-no-wallet": { path: "/app/receive/base", shows: "No Ethereum wallet" },
-  "base-connect": { path: "/app/receive/base", ethereum: {}, shows: "Choose your wallet" },
+  "base-connect": { path: "/app/receive/base", ethereum: {}, shows: "Under a minute" },
   "base-wallets": {
     path: "/app/receive/base",
     ethereum: { others: ["Phantom", "HashPack", "OKX Wallet", "QoreX"] },
-    shows: "HashPack",
+    shows: "Under a minute",
   },
   "base-amount": {
     path: "/app/receive/base",

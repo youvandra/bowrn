@@ -37,3 +37,16 @@ export function useWallets(): FoundWallet[] {
   if (wallets.length > 0 || !older) return wallets;
   return [{ id: "browser", name: "Browser Wallet", icon: undefined, provider: older }];
 }
+
+const PLACE = "bowrn.base-wallet";
+
+/** The wallet to connect: the one chosen here, else the one used last time, else the best known one. */
+export function useChosenWallet(wallets: FoundWallet[]) {
+  const [name, setName] = useState(() => localStorage.getItem(PLACE) ?? "MetaMask");
+  const chosen = wallets.find((wallet) => wallet.name === name) ?? wallets[0];
+  const choose = (next: string) => {
+    localStorage.setItem(PLACE, next);
+    setName(next);
+  };
+  return [chosen, choose] as const;
+}
