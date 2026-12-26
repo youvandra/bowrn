@@ -22,6 +22,7 @@
     "test": "vitest run",
     "test:testnet": "node --conditions=bowrn-source packages/sdk/e2e/testnet.ts",
     "test:testnet:api": "node --conditions=bowrn-source apps/api/e2e/testnet.ts",
+    "test:testnet:cctp": "node --conditions=bowrn-source packages/sdk/e2e/cctp.ts",
     "test:testnet:web": "node --conditions=bowrn-source apps/web/e2e/testnet.ts",
     "test:quickstart": "node --conditions=bowrn-source apps/web/e2e/quickstart.ts",
     "test:screens": "npm run test:screens -w apps/web",

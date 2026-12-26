@@ -44,6 +44,8 @@ The three steps on the Stellar testnet:
 
 The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
 
+**USDC from another chain can be the first deposit.** 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0x89c373095255e581ea9bf50d6610c084d3a771b0e20c13875b1892e984bda16a) through Circle's CCTP and [arrived](https://stellar.expert/explorer/testnet/tx/13d712db02b7f1190d52aafd84ddb5541cf78af6baa34a45eb0f0871164b7030) on a bowrn address that held 0 XLM. 30 seconds after the program began to send, the address was active with 1.6 XLM. [cctp.ts](packages/sdk/e2e/cctp.ts) is the whole program. The wallet has no button for it yet.
+
 ## Built on Stellar
 
 There is no smart contract. When an address opens, its owner signs ten transactions in advance. They are the permits: each one can only settle the first deposit, pause the address, close it, or hand it to its owner. The ledger enforces when they may be used.
@@ -61,13 +63,13 @@ There is no smart contract. When an address opens, its owner signs ten transacti
 
 Paying reserves for new users is not new. What bowrn adds is an address that is open before any money is on its way, a key that only the owner holds, and a way back for the reserve in every ending.
 
-| Product                                                                                           | What it does                                                                                         | What is different here                                                          |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [LOBSTR](https://lobstr.freshdesk.com/support/solutions/articles/151000016655)                    | sponsored the reserve for a first MoneyGram deposit, and took it back once the user held enough XLM  | the first deposit itself brings the XLM, and an unused address closes by itself |
-| [Rozo](https://docs.rozo.ai/integration/api-doc/bridge-api/stellar-exchange-deposits-withdrawals) | gives a smart account a classic address for exchange deposits, operates it and forwards what arrives | the owner holds the key of the receiving address, and nothing is forwarded      |
-| [Cavos Reserve](https://www.npmjs.com/package/@cavos/reserve)                                     | creates an account in the transaction that funds it, since reserves of an empty one would be lost    | the address exists first, so an exchange can withdraw straight to it            |
-| [Grubstake](https://github.com/tedinroc/grubstake)                                                | opens an account when a CCTP transfer from another chain arrives, paid out of that transfer          | works for any payment on Stellar, such as an exchange withdrawal                |
-| Stellar's sponsored reserves                                                                      | lock the sponsor's XLM until the user can afford the reserve                                         | the owner signs the way back before the address opens                           |
+| Product                                                                                           | What it does                                                                                         | What is different here                                                             |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [LOBSTR](https://lobstr.freshdesk.com/support/solutions/articles/151000016655)                    | sponsored the reserve for a first MoneyGram deposit, and took it back once the user held enough XLM  | the first deposit itself brings the XLM, and an unused address closes by itself    |
+| [Rozo](https://docs.rozo.ai/integration/api-doc/bridge-api/stellar-exchange-deposits-withdrawals) | gives a smart account a classic address for exchange deposits, operates it and forwards what arrives | the owner holds the key of the receiving address, and nothing is forwarded         |
+| [Cavos Reserve](https://www.npmjs.com/package/@cavos/reserve)                                     | creates an account in the transaction that funds it, since reserves of an empty one would be lost    | the address exists first, so an exchange can withdraw straight to it               |
+| [Grubstake](https://github.com/tedinroc/grubstake)                                                | opens an account when a CCTP transfer from another chain arrives, paid out of that transfer          | works for any payment on Stellar, and the address can be shared before one is made |
+| Stellar's sponsored reserves                                                                      | lock the sponsor's XLM until the user can afford the reserve                                         | the owner signs the way back before the address opens                              |
 
 ## Who can do what
 
@@ -123,15 +125,16 @@ To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and 
 npm run verify
 ```
 
-It runs the linter, the types, 228 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
+It runs the linter, the types, 231 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
 
-| Command                    | What it does                                        |
-| -------------------------- | --------------------------------------------------- |
-| `npm run test:screens`     | every page in Chrome, at four widths                |
-| `npm run test:testnet`     | the SDK, killed and restarted                       |
-| `npm run test:testnet:api` | the service, its database lost                      |
-| `npm run test:testnet:web` | the wallet: open, deposit, pay                      |
-| `npm run test:quickstart`  | the quickstart, word for word, from an empty folder |
+| Command                     | What it does                                                                                  |
+| --------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run test:screens`      | every page in Chrome, at four widths                                                          |
+| `npm run test:testnet`      | the SDK, killed and restarted                                                                 |
+| `npm run test:testnet:api`  | the service, its database lost                                                                |
+| `npm run test:testnet:web`  | the wallet: open, deposit, pay                                                                |
+| `npm run test:testnet:cctp` | USDC from Base Sepolia as the first deposit. It names an address that needs test ETH and USDC |
+| `npm run test:quickstart`   | the quickstart, word for word, from an empty folder                                           |
 
 Before you commit, turn on the check that refuses keys, environment files and databases:
 
