@@ -32,8 +32,10 @@ export interface Ledger {
 
 const BASE_RESERVE = 5_000_000n;
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const READ_TIMEOUT_MS = 10_000;
 const MIN_FEE = 1_000;
-const MAX_FEE = 100_000;
+/** The most this package bids for one operation, in stroops. */
+export const MAX_FEE = 100_000;
 /** SEP-29: an address sets this entry to "1" when it cannot credit a payment without a memo. */
 const MEMO_REQUIRED = { key: "config.memo_required", value: "MQ==" };
 
@@ -63,16 +65,16 @@ export function horizonLedger(network: Network): Ledger {
 
   return {
     async latest() {
-      const [record] = (await server.ledgers().order("desc").limit(1).call()).records;
+      const [record] = (await inTime(server.ledgers().order("desc").limit(1).call())).records;
       if (!record) throw new Error("Horizon returned no ledger.");
       return { sequence: record.sequence, closedAt: Date.parse(record.closed_at) / 1000 };
     },
     async account(address) {
-      const record = await unlessMissing(server.loadAccount(address));
+      const record = await unlessMissing(inTime(server.loadAccount(address)));
       return record && readAccount(record, network);
     },
     async transaction(hash) {
-      const record = await unlessMissing(server.transactions().transaction(hash).call());
+      const record = await unlessMissing(inTime(server.transactions().transaction(hash).call()));
       return record && { successful: record.successful };
     },
     async submit(transaction) {
@@ -84,10 +86,23 @@ export function horizonLedger(network: Network): Ledger {
       }
     },
     async feePerOperation() {
-      const { fee_charged } = await server.feeStats();
+      const { fee_charged } = await inTime(server.feeStats());
       return Math.min(MAX_FEE, Math.max(MIN_FEE, Number(fee_charged.p80)));
     },
   };
+}
+
+/** The Stellar SDK waits for an answer without an end, and whoever asked would hang with it. */
+async function inTime<T>(request: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const end = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Horizon did not answer in time.")), READ_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([request, end]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function readFailure({ response }: HorizonFailure): Submission {

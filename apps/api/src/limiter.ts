@@ -4,18 +4,18 @@ const MAX_KEYS = 100_000;
 export class Limiter {
   readonly #counts = new Map<string, { used: number; endsAt: number }>();
 
-  /** Uses one of `limit` turns per `seconds`. False when none is left. */
-  take(key: string, limit: number, seconds: number, now = Date.now() / 1000): boolean {
+  /** Uses one of `limit` turns per `seconds`. When none is left, answers with the time of the next one. */
+  take(key: string, limit: number, seconds: number, now = Date.now() / 1000): number | undefined {
     const saved = this.#counts.get(key);
     if (saved && saved.endsAt > now) {
-      if (saved.used >= limit) return false;
+      if (saved.used >= limit) return saved.endsAt;
       saved.used++;
-      return true;
+      return undefined;
     }
     if (this.#counts.size >= MAX_KEYS) this.#makeRoom(now);
     this.#counts.delete(key);
     this.#counts.set(key, { used: 1, endsAt: now + seconds });
-    return true;
+    return undefined;
   }
 
   #makeRoom(now: number) {

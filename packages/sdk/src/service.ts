@@ -57,7 +57,12 @@ const statusShape = z.object({
 });
 const openingsShape = z.object({ openings: z.enum(["accepting", "full", "paused"]) });
 const testPaymentShape = z.object({ from: address, hash });
-const failureShape = z.object({ code: z.string(), message: z.string().optional() });
+/** `retryAfter` counts seconds from now, so a clock that is wrong here does not matter. */
+const failureShape = z.object({
+  code: z.string(),
+  message: z.string().optional(),
+  retryAfter: z.number().int().nonnegative().max(31_536_000).optional(),
+});
 
 export type AddressStatus = z.infer<typeof statusShape>;
 export type Openings = z.infer<typeof openingsShape>["openings"];
@@ -155,7 +160,13 @@ export class Service {
 
 function readFailure(status: number, data: unknown): BowrnError {
   const failure = failureShape.safeParse(data);
-  if (failure.success && isErrorCode(failure.data.code)) return new BowrnError(failure.data.code);
+  if (failure.success && isErrorCode(failure.data.code)) {
+    const { code, retryAfter } = failure.data;
+    return new BowrnError(
+      code,
+      retryAfter === undefined ? {} : { retryAt: new Date(Date.now() + retryAfter * 1000) },
+    );
+  }
   return new BowrnError(status === 429 ? "rate_limited" : "unavailable", { detail: `status ${status}` });
 }
 

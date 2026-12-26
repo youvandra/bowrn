@@ -224,6 +224,9 @@ export class Store {
     const row = this.#get("SELECT * FROM loans WHERE offerId = ?", offerId);
     return row && readLoan(row);
   }
+  newestLoan(): number {
+    return Number(this.#get("SELECT max(id) AS id FROM loans")?.id ?? 0);
+  }
   /** What an address is now. An opening still on its way counts only when there is nothing older to show. */
   loanOf(address: string): Loan | undefined {
     const row = this.#get(
@@ -260,14 +263,17 @@ export class Store {
     const sql = "SELECT 1 FROM loans WHERE userId = ? AND address <> ? AND state <> 'not_opened'";
     return this.#get(sql, userId, address) !== undefined;
   }
-  openingsFrom(origin: string, since: number): number {
+  /** When the last of `limit` openings from one network address was, newest first. Undefined when there were fewer. */
+  openingBefore(origin: string, since: number, limit: number): number | undefined {
     const row = this.#get(
-      `SELECT count(*) AS openings FROM loans
-       WHERE origin = ? AND kind = 'open' AND createdAt > ? AND state <> 'not_opened'`,
+      `SELECT createdAt FROM loans
+       WHERE origin = ? AND kind = 'open' AND createdAt > ? AND state <> 'not_opened'
+       ORDER BY createdAt DESC LIMIT 1 OFFSET ?`,
       origin,
       since,
+      limit - 1,
     );
-    return Number(row?.openings);
+    return row && Number(row.createdAt);
   }
   forgetOrigins(before: number) {
     this.#run("UPDATE loans SET origin = NULL WHERE origin IS NOT NULL AND createdAt <= ?", before);
@@ -368,11 +374,21 @@ export class Store {
     return this.#all("SELECT * FROM alarms ORDER BY since") as unknown as ReturnType<Store["alarms"]>;
   }
 
-  /** A complete copy in one file, taken while the service runs. */
-  copyTo(path: string) {
+  /**
+   * A complete copy in one file, taken while the service runs. A copy that is kept for long goes without the hashes of
+   * network addresses, which are promised to be gone after a day.
+   */
+  copyTo(path: string, { withOrigins = true } = {}) {
     if (existsSync(path)) throw new Error(`${path} exists already.`);
     this.#run("VACUUM INTO ?", path);
     chmodSync(path, 0o600);
+    if (withOrigins) return;
+    const copy = new DatabaseSync(path);
+    try {
+      copy.exec("PRAGMA secure_delete = ON; UPDATE loans SET origin = NULL WHERE origin IS NOT NULL;");
+    } finally {
+      copy.close();
+    }
   }
   /** Throws when the file is damaged or cannot be written. */
   check() {

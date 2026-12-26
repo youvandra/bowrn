@@ -3,9 +3,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TESTNET } from "@bowrn/sdk/protocol";
 import { Asset, Horizon, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Backup } from "./backup.ts";
 import { horizonChain } from "./chain.ts";
 import { type Config, readConfig } from "./config.ts";
-import { reasonOf } from "./log.ts";
+import { log, reasonOf } from "./log.ts";
 import { identityOf } from "./service.ts";
 import { Store } from "./store.ts";
 
@@ -19,6 +20,7 @@ const HELP = `bowrnctl <command>, with the same environment as the service
   uninvite <email>     take the invitation back; an open address keeps working
   reconcile            compare the database with the ledger; changes nothing
   backup <file>        write a complete copy while the service runs
+  send-backup          send an encrypted copy to the backup storage now
   retry <loan>         allow the last permits of a loan to be used
   clear <alarm>        remove an alarm that has been dealt with
   testnet-keys <dir>   create and fund a sponsor and a faucet on the testnet`;
@@ -40,6 +42,7 @@ const COMMANDS: Record<string, Command> = {
         `open to    ${config.signIn ? describeOpenTo(config.signIn.openTo, store) : "anyone, no sign-in"}`,
       );
       print(`database   ${store.isIntact() ? "intact" : "DAMAGED"}`);
+      print(`last copy  ${store.meta("copiedAt") ?? (config.backup ? "none yet" : "not set up")}`);
       for (const { id, address, state, burned } of store.covered())
         print(`loan ${id}  ${state}  ${address}  burned ${burned}`);
       for (const { loanId, kind, hash } of store.pendingSends())
@@ -58,6 +61,12 @@ const COMMANDS: Record<string, Command> = {
   start: (config) => withStore(config, (store) => store.setMeta("stopped", "no")),
   reconcile: (config) => withStore(config, (store) => reconcile(config, store)),
   backup: (config, file) => withStore(config, (store) => store.copyTo(required(file, "a file"))),
+  "send-backup": (config) =>
+    withStore(config, async (store) => {
+      if (!config.backup) throw new Error("BOWRN_BACKUP_URL is not set.");
+      const sent = await new Backup(config.backup, config.database, store, log).send();
+      if (!sent) throw new Error("The copy did not arrive.");
+    }),
   retry: (config, id) =>
     withStore(config, (store) => {
       const loan = store.loan(Number(required(id, "a loan number")));
@@ -104,7 +113,7 @@ async function createTestnetKeys(folder: string) {
   const horizon = new Horizon.Server(TESTNET.horizon);
   for (const [name, usdc] of [
     ["sponsor", "5"],
-    ["faucet", "50"],
+    ["faucet", "250"],
   ] as const) {
     const key = Keypair.random();
     // Saved before it is funded, and never written over an existing key.

@@ -115,17 +115,33 @@ async function answer(parts: Parts, request: IncomingMessage, response: ServerRe
     const body = request.method === "POST" ? await readBody(request) : undefined;
     reply(response, 200, await handler(parts, { request, body, last }));
   } catch (error) {
-    const { status, code, message } = describe(error);
+    const { status, code, message, retryAfter } = describe(error);
+    if (retryAfter !== undefined) response.setHeader("retry-after", retryAfter);
     // Only the route is logged: the path of a status request contains an address.
     if (status >= 500) parts.log("request.failed", { id, route: name, code, reason: reasonOf(error) });
-    reply(response, name === "GET /readyz" ? 503 : status, { code, message, requestId: id });
+    reply(response, name === "GET /readyz" ? 503 : status, {
+      code,
+      message,
+      requestId: id,
+      retryAfter,
+    });
   }
 }
 
-function describe(error: unknown): { status: number; code: string; message: string } {
+interface Refusal {
+  status: number;
+  code: string;
+  message: string;
+  /** Seconds until the same request can work. Seconds, because the caller's clock may be wrong. */
+  retryAfter?: number | undefined;
+}
+
+function describe(error: unknown): Refusal {
   if (error instanceof BadRequest) return { status: 400, code: "bad_request", message: error.message };
   if (error instanceof BowrnError) {
-    return { status: STATUS[error.code] ?? 500, code: error.code, message: error.message };
+    const { code, message, retryAt } = error;
+    const retryAfter = retryAt && Math.max(Math.ceil((retryAt.getTime() - Date.now()) / 1000), 1);
+    return { status: STATUS[code] ?? 500, code, message, retryAfter };
   }
   return { status: 500, code: "internal", message: "Something went wrong here. Try again." };
 }

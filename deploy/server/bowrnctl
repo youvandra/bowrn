@@ -1,0 +1,9 @@
+#!/bin/sh
+# bowrnctl <testnet|mainnet> <command> [argument], with the settings and the user of that service.
+set -eu
+network=${1:?Name testnet or mainnet.}
+shift
+exec systemd-run --quiet --collect --wait --pipe \
+  --property=User=bowrn --property=Group=bowrn --property=UMask=0077 \
+  --property="EnvironmentFile=/etc/bowrn/$network.env" \
+  /usr/bin/node "/srv/bowrn/$network/current/api/ctl.js" "$@"

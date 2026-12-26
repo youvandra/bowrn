@@ -1,4 +1,5 @@
-// The real service on Stellar's testnet, with throwaway keys and seconds instead of days. It is killed once on the way.
+// The real service on Stellar's testnet, with throwaway keys and seconds instead of days. On the way it is killed, its
+// database is deleted, and it goes on from the last encrypted copy. BOWRN_RELEASE names a built release to test instead.
 // Run it with `npm run test:testnet:api`. It takes about two minutes, because an offer lives for one.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
@@ -9,6 +10,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { type AddressStatus, Bowrn, type Limits, type Signer, TESTNET } from "@bowrn/sdk";
 import { Horizon, Keypair } from "@stellar/stellar-sdk";
+import { createStorage } from "../test/support/outside.ts";
 
 const limits: Limits = {
   maxFee: "0.25",
@@ -19,7 +21,9 @@ const limits: Limits = {
 };
 const horizon = new Horizon.Server(TESTNET.horizon);
 const folder = await mkdtemp(join(tmpdir(), "bowrn-api-e2e-"));
-const source = (name: string) => join(import.meta.dirname, "../src", name);
+const release = process.env.BOWRN_RELEASE;
+const source = (name: string) =>
+  release ? join(release, "api", name.replace(".ts", ".js")) : join(import.meta.dirname, "../src", name);
 const started = Date.now();
 const pass = (claim: string, seen: string) =>
   console.log(`PASS ${claim} [${seen}] ${Math.round((Date.now() - started) / 1000)} s`);
@@ -33,6 +37,7 @@ const run = (file: string, args: string[], env: NodeJS.ProcessEnv) =>
 
 run("ctl.ts", ["testnet-keys", folder], process.env);
 const sponsor = await keyOf("sponsor.key");
+const { storage, settings, open: restoreTo } = await createStorage(folder);
 const env = {
   ...process.env,
   BOWRN_NETWORK: "testnet",
@@ -40,9 +45,10 @@ const env = {
   BOWRN_SPONSOR_KEY_FILE: join(folder, "sponsor.key"),
   BOWRN_FAUCET_KEY_FILE: join(folder, "faucet.key"),
   BOWRN_DATABASE: join(folder, "bowrn.db"),
-  BOWRN_PORT: "4199",
+  BOWRN_PORT: "4196",
   BOWRN_IDLE_SECONDS: "20",
   BOWRN_GRACE_SECONDS: "5",
+  ...settings,
 };
 run("ctl.ts", ["init"], env);
 
@@ -57,7 +63,7 @@ async function start() {
   lines.on("line", (line) => {
     if (/alarm|failed|unreadable|unclear/.test(line)) console.log(line);
   });
-  await until(async () => (await fetch("http://127.0.0.1:4199/readyz").catch(() => undefined))?.ok === true);
+  await until(async () => (await fetch("http://127.0.0.1:4196/readyz").catch(() => undefined))?.ok === true);
 }
 async function until(condition: () => Promise<boolean>, seconds = 150) {
   const end = Date.now() + seconds * 1000;
@@ -67,7 +73,7 @@ async function until(condition: () => Promise<boolean>, seconds = 150) {
   }
 }
 
-const bowrn = new Bowrn({ url: "http://127.0.0.1:4199", sponsor: sponsor.publicKey() });
+const bowrn = new Bowrn({ url: "http://127.0.0.1:4196", sponsor: sponsor.publicKey() });
 async function open() {
   const key = Keypair.random();
   const signer: Signer = { address: key.publicKey(), sign: async (hash) => key.sign(hash) };
@@ -85,12 +91,17 @@ async function open() {
 
 async function used({ account, reach }: Awaited<ReturnType<typeof open>>) {
   await bowrn.sendTestUsdc(account.address);
-  // The deposit is on the ledger now, and the service dies before or while it settles it.
-  service?.kill("SIGKILL");
+  // The deposit is on the ledger now, and the server is lost before or while it settles it.
+  const lost = service;
+  assert.ok(lost);
+  lost.kill("SIGKILL");
+  await once(lost, "exit");
+  for (const end of ["", "-wal", "-shm", ".lock"]) await rm(env.BOWRN_DATABASE + end, { force: true });
+  await restoreTo(env.BOWRN_DATABASE);
   await start();
   const { usdc, xlm, events } = await reach("active");
   assert.deepEqual({ usdc, xlm }, { usdc: "4.7500000", xlm: "1.6000000" });
-  pass("a deposit pays the fee, across a SIGKILL", events.at(-1)?.hash ?? "");
+  pass("a deposit pays the fee, after the database is lost and restored", events.at(-1)?.hash ?? "");
 }
 async function unused({ reach }: Awaited<ReturnType<typeof open>>) {
   await reach("frozen");
@@ -122,5 +133,6 @@ try {
   pass("no alarm is left and it stops cleanly", "exit 0");
 } finally {
   service?.kill("SIGKILL");
+  await storage.stop();
   await rm(folder, { recursive: true });
 }

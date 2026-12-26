@@ -15,11 +15,11 @@ function operationsOf(transaction: Transaction): XdrOperation[] {
 }
 
 /** The honest opening, rebuilt with one thing changed. */
-function reopen(offer: Offer, change: Build, { bounds = true, source = "" } = {}): Offer {
+function reopen(offer: Offer, change: Build, { bounds = true, source = "", fee = "1000" } = {}): Offer {
   const honest = new Transaction(offer.opening, TESTNET.passphrase);
   const account = new Account(source || honest.source, (BigInt(honest.sequence) - 1n).toString());
   const builder = new TransactionBuilder(account, {
-    fee: "1000",
+    fee,
     networkPassphrase: TESTNET.passphrase,
     timebounds: { minTime: 0, maxTime: 0 },
   });
@@ -72,6 +72,7 @@ const hostile: [string, BowrnErrorCode, (offer: Offer) => Offer][] = [
     (offer) => reopen(offer, (builder, operations) => keep(builder, operations.slice(0, -1))),
   ],
   ["an opening that never expires", "bad_offer", (offer) => reopen(offer, keep, { bounds: false })],
+  ["an opening with a huge network fee", "bad_offer", (offer) => reopen(offer, keep, { fee: "100001" })],
   ["an opening sent by someone else", "bad_offer", (offer) => reopen(offer, keep, { source: stranger })],
 ];
 

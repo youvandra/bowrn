@@ -55,12 +55,15 @@ export const isErrorCode = (value: unknown): value is BowrnErrorCode =>
 export class BowrnError extends Error {
   readonly code: BowrnErrorCode;
   readonly retryable: boolean;
+  /** When the same call can work again, where the service knows it. */
+  readonly retryAt?: Date;
 
-  constructor(code: BowrnErrorCode, options: { detail?: string; cause?: unknown } = {}) {
+  constructor(code: BowrnErrorCode, options: { detail?: string; cause?: unknown; retryAt?: Date } = {}) {
     const { message, retryable } = ERRORS[code];
     super(options.detail ? `${message} (${options.detail})` : message, { cause: options.cause });
     this.name = "BowrnError";
     this.code = code;
     this.retryable = retryable;
+    if (options.retryAt) this.retryAt = options.retryAt;
   }
 }

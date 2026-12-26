@@ -18,10 +18,12 @@ export class Gate {
   readonly #log: Log;
   /** The sponsor as last read from the ledger. */
   sponsor: LedgerAccount | undefined;
+  readonly #canCopy: () => boolean;
   #cost: { usdc: number; at: number } | undefined;
   #triedAt = Number.NEGATIVE_INFINITY;
 
-  constructor(config: Config, store: Store, log: Log) {
+  constructor(config: Config, store: Store, log: Log, canCopy: () => boolean) {
+    this.#canCopy = canCopy;
     this.#config = config;
     this.#store = store;
     this.#log = log;
@@ -41,8 +43,8 @@ export class Gate {
   }
 
   availability(now: number): Availability {
-    if (this.#store.meta("stopped") === "yes" || !this.#isAffordable(now) || !this.#isFunded())
-      return "paused";
+    const isStopped = this.#store.meta("stopped") === "yes";
+    if (isStopped || !this.#canCopy() || !this.#isAffordable(now) || !this.#isFunded()) return "paused";
     const { open, recent } = this.#store.places(now - DAY);
     return open >= this.#config.maxOpen || recent >= this.#config.maxPerDay ? "full" : "accepting";
   }

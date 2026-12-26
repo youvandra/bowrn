@@ -2,6 +2,7 @@ import { createPublicKey, type KeyObject } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { MAINNET, type Network, parseAmount, TESTNET, type Terms } from "@bowrn/sdk/protocol";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Encrypter } from "age-encryption";
 import { z } from "zod";
 
 const DAY = 86_400;
@@ -28,8 +29,17 @@ const shape = z.object({
   /** Limits for one network address, except that offers are counted for each user as well. */
   BOWRN_REQUESTS_PER_MINUTE: count.default(120),
   BOWRN_OFFERS_PER_HOUR: count.default(20),
-  BOWRN_OPENINGS_PER_DAY: count.default(3),
+  /** Left empty: 3 on mainnet, where each one locks real XLM, and 20 on the testnet. */
+  BOWRN_OPENINGS_PER_DAY: count.optional(),
   BOWRN_TEST_PAYMENTS_PER_DAY: count.default(10),
+  /** Folder in an S3 bucket for encrypted copies of the database. With it, nothing opens before it is copied. */
+  BOWRN_BACKUP_URL: z.url().optional(),
+  /** Holds "access key id:secret access key", allowed to add files to that folder and nothing else. */
+  BOWRN_BACKUP_KEY_FILE: z.string().min(1).optional(),
+  /** The public age key the copies are encrypted for. Its secret half never comes near this server. */
+  BOWRN_BACKUP_RECIPIENT: z.string().min(1).optional(),
+  /** A Healthchecks.io address. It hears from this service every minute, and calls the operator when it does not. */
+  BOWRN_PULSE_URL: z.url().optional(),
   BOWRN_HORIZON: z.url().optional(),
   /** Where the price of XLM is read. Always mainnet, because test XLM has no price. */
   BOWRN_PRICE_HORIZON: z.url().default(MAINNET.horizon),
@@ -68,6 +78,10 @@ export interface Config {
     openingsPerDay: number;
     testPaymentsPerDay: number;
   };
+  backup:
+    | { url: string; recipient: string; credentials: { accessKeyId: string; secretAccessKey: string } }
+    | undefined;
+  pulseUrl: string | undefined;
   priceHorizon: string;
   host: string;
   port: number;
@@ -105,9 +119,11 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     limits: {
       requestsPerMinute: values.BOWRN_REQUESTS_PER_MINUTE,
       offersPerHour: values.BOWRN_OFFERS_PER_HOUR,
-      openingsPerDay: values.BOWRN_OPENINGS_PER_DAY,
+      openingsPerDay: values.BOWRN_OPENINGS_PER_DAY ?? (network === MAINNET ? 3 : 20),
       testPaymentsPerDay: values.BOWRN_TEST_PAYMENTS_PER_DAY,
     },
+    backup: readBackup(values),
+    pulseUrl: values.BOWRN_PULSE_URL?.replace(/\/+$/, ""),
     priceHorizon: values.BOWRN_PRICE_HORIZON,
     host: values.BOWRN_HOST,
     port: values.BOWRN_PORT,
@@ -142,12 +158,37 @@ function readSignIn(values: Values): SignIn | undefined {
   return { appId, key, openTo };
 }
 
+function readBackup(values: Values): Config["backup"] {
+  const { BOWRN_BACKUP_URL: url, BOWRN_BACKUP_KEY_FILE: file, BOWRN_BACKUP_RECIPIENT: recipient } = values;
+  if (!url && !file && !recipient) return undefined;
+  if (!url || !file || !recipient) {
+    throw new Error("BOWRN_BACKUP_URL, BOWRN_BACKUP_KEY_FILE and BOWRN_BACKUP_RECIPIENT belong together.");
+  }
+  if (recipient.startsWith("AGE-SECRET-KEY-")) {
+    throw new Error(
+      "BOWRN_BACKUP_RECIPIENT holds a secret key. Put its public half there, and keep it elsewhere.",
+    );
+  }
+  try {
+    new Encrypter().addRecipient(recipient);
+  } catch {
+    throw new Error("BOWRN_BACKUP_RECIPIENT is not a public age key.");
+  }
+  const [accessKeyId, secretAccessKey, ...rest] = readPrivateFile(file).split(":");
+  if (!accessKeyId || !secretAccessKey || rest.length > 0) {
+    throw new Error(`${file} has to hold an access key id and its secret, with a colon between them.`);
+  }
+  return { url: url.replace(/\/+$/, ""), recipient, credentials: { accessKeyId, secretAccessKey } };
+}
+
 /** On mainnet a stranger could use up the sponsor's money, and XLM has a price. */
 function requireSafeForMainnet(values: Values) {
   const missing = [
     !values.BOWRN_PRIVY_APP_ID && "it needs a sign-in, so set BOWRN_PRIVY_APP_ID and BOWRN_PRIVY_PUBLIC_KEY",
     values.BOWRN_MAX_COST === "off" && "BOWRN_MAX_COST cannot be off",
     values.BOWRN_WEB_ORIGIN === "*" && "BOWRN_WEB_ORIGIN has to name one website",
+    !values.BOWRN_BACKUP_URL && "it needs copies outside the server, so set BOWRN_BACKUP_URL",
+    !values.BOWRN_PULSE_URL && "someone has to hear when it fails, so set BOWRN_PULSE_URL",
     values.BOWRN_FAUCET_KEY_FILE && "there is no test money, so remove BOWRN_FAUCET_KEY_FILE",
   ].filter(Boolean);
   if (missing.length > 0) throw new Error(`Mainnet is refused: ${missing.join("; ")}.`);
@@ -155,8 +196,12 @@ function requireSafeForMainnet(values: Values) {
 
 /** Reads a key. It never creates one: a new key in place of a lost one would strand every open address. */
 function readKey(path: string): Keypair {
-  if ((statSync(path).mode & 0o077) !== 0) throw new Error(`Other users can read ${path}. Run chmod 600.`);
-  const secret = readFileSync(path, "utf8").trim();
+  const secret = readPrivateFile(path);
   if (!StrKey.isValidEd25519SecretSeed(secret)) throw new Error(`${path} holds no Stellar secret key.`);
   return Keypair.fromSecret(secret);
+}
+
+function readPrivateFile(path: string): string {
+  if ((statSync(path).mode & 0o077) !== 0) throw new Error(`Other users can read ${path}. Run chmod 600.`);
+  return readFileSync(path, "utf8").trim();
 }

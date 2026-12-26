@@ -72,6 +72,19 @@ test.concurrent("nothing opens while the ledger cannot be read, and it is not re
   await open(world, url);
 });
 
+test.concurrent("asking often whether it is ready does not keep the disk busy", async ({
+  onTestFinished,
+}) => {
+  const world = await createWorld(PATIENT, { onTestFinished });
+  const { url } = await world.start();
+  const checkedAt = () => world.look((store) => store.meta("checkedAt"));
+  const before = checkedAt();
+  expect(before).toBeDefined();
+  const answers = await Promise.all(Array.from({ length: 50 }, () => fetch(`${url}/readyz`)));
+  expect(answers.every(({ ok }) => ok)).toBe(true);
+  expect(checkedAt()).toBe(before);
+});
+
 test.concurrent("twenty equal requests open one address", async ({ onTestFinished }) => {
   const world = await createWorld(PATIENT, { onTestFinished });
   const { url } = await world.start();

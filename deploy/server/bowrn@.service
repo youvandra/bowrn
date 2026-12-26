@@ -1,0 +1,45 @@
+# One bowrn service for each network: bowrn@testnet, bowrn@mainnet.
+[Unit]
+Description=bowrn on %i
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=bowrn
+Group=bowrn
+EnvironmentFile=/etc/bowrn/%i.env
+ExecStart=/usr/bin/node --max-old-space-size=192 /srv/bowrn/%i/current/api/main.js
+Restart=always
+RestartSec=5
+# It finishes the send under way before it ends.
+TimeoutStopSec=45
+
+StateDirectory=bowrn/%i
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=300M
+CPUWeight=50
+TasksMax=64
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

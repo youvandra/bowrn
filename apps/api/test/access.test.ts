@@ -3,6 +3,7 @@ import { randomSigner } from "../../../packages/sdk/test/support/world.ts";
 import { networkOf } from "../src/access.ts";
 import { readConfig } from "../src/config.ts";
 import { Limiter } from "../src/limiter.ts";
+import { createStorage } from "./support/outside.ts";
 import {
   type Claims,
   PRIVATE_KEY,
@@ -130,7 +131,12 @@ test.concurrent("openings from one network are limited, across a restart", async
   await first.stop();
   const { url } = await world.start();
   // What the caller writes comes first. The proxy's own entry is the last one.
-  await expect(from(url, "198.51.100.1, 203.0.113.7")).rejects.toMatchObject({ code: "rate_limited" });
+  const refused = await from(url, "198.51.100.1, 203.0.113.7").catch((error) => error);
+  expect(refused).toMatchObject({ code: "rate_limited" });
+  // The older of the two makes room a day after it opened.
+  const wait = refused.retryAt.getTime() - Date.now();
+  expect(wait).toBeGreaterThan(86_400_000 - 120_000);
+  expect(wait).toBeLessThanOrEqual(86_400_000);
   await from(url, "203.0.113.8");
 
   expect(JSON.stringify(world.look((store) => store.covered()))).not.toContain("203.0.113");
@@ -190,13 +196,21 @@ test.concurrent("the log names no user, email or token", async ({ onTestFinished
   expect(world.lines.join("\n")).not.toMatch(/did:privy|example\.com|eyJ|127\.0\.0\.1/);
 });
 
-test.concurrent("mainnet needs a sign-in and a price limit", async ({ onTestFinished }) => {
-  const { env } = await createWorld({}, { onTestFinished });
-  const { BOWRN_FAUCET_KEY_FILE: _, ...mainnet } = { ...env, BOWRN_NETWORK: "mainnet" };
+test.concurrent("mainnet needs a sign-in, a price limit, copies and a monitor", async ({
+  onTestFinished,
+}) => {
+  const { env, folder } = await createWorld({}, { onTestFinished });
+  const { storage, settings } = await createStorage(folder);
+  onTestFinished(() => storage.stop());
+  const outside = { ...settings, BOWRN_PULSE_URL: "https://example.com/id" };
+  const { BOWRN_FAUCET_KEY_FILE: _, ...mainnet } = { ...env, ...outside, BOWRN_NETWORK: "mainnet" };
   const read = (change: Record<string, string>) => () => readConfig({ ...mainnet, ...change });
   expect(read({})).toThrow(/needs a sign-in/);
   expect(read({ ...WITH_SIGN_IN, BOWRN_MAX_COST: "off" })).toThrow(/MAX_COST/);
   expect(read({ ...WITH_SIGN_IN, BOWRN_FAUCET_KEY_FILE: "x" })).toThrow(/no test money/);
+  expect(read({ ...WITH_SIGN_IN, BOWRN_PULSE_URL: "" })).toThrow(/has to hear/);
+  const noCopies = { BOWRN_BACKUP_URL: "", BOWRN_BACKUP_KEY_FILE: "", BOWRN_BACKUP_RECIPIENT: "" };
+  expect(read({ ...WITH_SIGN_IN, ...noCopies })).toThrow(/copies outside/);
   expect(read({ BOWRN_PRIVY_APP_ID: "x" })).toThrow(/belong together/);
   expect(read({ ...WITH_SIGN_IN, BOWRN_PRIVY_PUBLIC_KEY: PRIVATE_KEY })).toThrow(/private key/);
   const oneLine = PUBLIC_KEY.trim().replaceAll("\n", "\\n");
@@ -216,10 +230,9 @@ test("one home is one network", () => {
 
 test("a limit starts again when its time is over", () => {
   const limiter = new Limiter();
-  expect([limiter.take("a", 1, 60, 0), limiter.take("a", 1, 60, 59), limiter.take("b", 1, 60, 59)]).toEqual([
-    true,
-    false,
-    true,
-  ]);
-  expect(limiter.take("a", 1, 60, 60)).toBe(true);
+  expect(limiter.take("a", 1, 60, 0)).toBeUndefined();
+  // Refused, with the time when the next one is free.
+  expect(limiter.take("a", 1, 60, 59)).toBe(60);
+  expect(limiter.take("b", 1, 60, 59)).toBeUndefined();
+  expect(limiter.take("a", 1, 60, 60)).toBeUndefined();
 });

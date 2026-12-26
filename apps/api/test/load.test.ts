@@ -24,6 +24,7 @@ test("50 addresses for an hour, then ten minutes without Horizon", async () => {
     config: config(),
     store,
     chain: horizonChain(config().network),
+    backup: undefined,
     log: () => undefined,
   });
   const api = createApi({

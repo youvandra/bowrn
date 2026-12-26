@@ -1,0 +1,63 @@
+# The block for one website. Import it from the server's own Caddyfile; nothing else there has to change.
+bowrn.youvan.dev {
+	encode zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://api.fontshare.com; font-src 'self' https://cdn.fontshare.com; img-src 'self' data: blob:; connect-src 'self' https://auth.privy.io https://horizon.stellar.org https://horizon-testnet.stellar.org; frame-src https://auth.privy.io https://challenges.cloudflare.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	route {
+		# The service stays up when the page goes down, so deposits are still settled.
+		handle_path /api/* {
+			reverse_proxy 127.0.0.1:4100
+		}
+
+		# PAGE DOWN: while /srv/bowrn/DOWN exists, every page is the notice. No reload is needed.
+		@down file {
+			root /srv/bowrn
+			try_files /DOWN
+		}
+		handle @down {
+			root * /srv/bowrn/notice
+			rewrite * /index.html
+			header Cache-Control no-store
+			file_server {
+				status 503
+			}
+		}
+
+		handle /assets/* {
+			root * /srv/bowrn/testnet/current/web
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+
+		handle {
+			root * /srv/bowrn/testnet/current/web
+			@text path *.md *.txt
+			header Cache-Control no-cache
+			header @text Content-Type "text/plain; charset=utf-8"
+			# Every page is a file of its own. The wallet finds its own way from one.
+			@wallet path /app /app/*
+			rewrite @wallet /app.html
+			try_files {path} {path}.html
+			file_server
+		}
+	}
+
+	# An address without a page says so, instead of showing the first page as if it were found.
+	handle_errors {
+		@lost expression {err.status_code} == 404
+		handle @lost {
+			root * /srv/bowrn/testnet/current/web
+			rewrite * /404.html
+			header Cache-Control no-cache
+			file_server
+		}
+	}
+}

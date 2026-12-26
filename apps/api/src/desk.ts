@@ -17,6 +17,7 @@ import {
 } from "@bowrn/sdk/protocol";
 import { Account, Asset, Claimant, Operation, type Transaction } from "@stellar/stellar-sdk";
 import type { Caller } from "./access.ts";
+import type { Backup } from "./backup.ts";
 import type { Chain, Snapshot } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { decide, isFrozen, type Step } from "./decide.ts";
@@ -36,6 +37,8 @@ const BALANCE_LASTS = 10;
 const MAX_BALANCES = 1_000;
 /** Without a good look at the ledger for this long, nothing new opens. */
 const LEDGER_LASTS = 60;
+/** Anyone can ask whether the service is ready, and each look at the disk makes everything else wait. */
+const DISK_LASTS = 5;
 const MAX_WAIT_SECONDS = 3_600;
 const DAY = 86_400;
 /** Pause after a burned permit, in ticks: ten minutes. */
@@ -43,6 +46,8 @@ const BURN_TICKS = 120;
 /** How long an address or a send has to stay unseen before that is believed: ten minutes, and 50 seconds. */
 const MISSING_TICKS = 120;
 const DOUBT_TICKS = 10;
+/** Work that is due for this long needs a person: ten minutes. */
+const LATE_TICKS = 120;
 /** For the fee of one repayment, on top of the XLM it hands over. */
 const FEE_ROOM = 1_000_000n;
 
@@ -55,6 +60,15 @@ interface Prepared {
   permits: Permit[];
 }
 
+interface Parts {
+  config: Config;
+  store: Store;
+  chain: Chain;
+  /** Undefined where the database is not copied, which only a testnet allows. */
+  backup: Backup | undefined;
+  log: Log;
+}
+
 /** Covers the reserve of new addresses, and gets it back when they are paid for or closed. */
 export class Desk {
   readonly #config: Config;
@@ -63,19 +77,23 @@ export class Desk {
   readonly #log: Log;
   readonly #gate: Gate;
   readonly #outbox: Outbox;
+  readonly #backup: Backup | undefined;
   readonly #missing = new Patience();
+  readonly #due = new Patience();
   readonly #offers = new Map<string, Prepared>();
   readonly #balances = new Map<string, { account: LedgerAccount | undefined; at: number }>();
   #snapshot: (Snapshot & { at: number }) | undefined;
+  #disk: { at: number; error?: unknown } = { at: Number.NEGATIVE_INFINITY };
   #sponsorAt = Number.NEGATIVE_INFINITY;
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor({ config, store, chain, log }: { config: Config; store: Store; chain: Chain; log: Log }) {
+  constructor({ config, store, chain, backup, log }: Parts) {
     this.#config = config;
     this.#store = store;
     this.#chain = chain;
     this.#log = log;
-    this.#gate = new Gate(config, store, log);
+    this.#backup = backup;
+    this.#gate = new Gate(config, store, log, () => backup?.works ?? true);
     const { sponsor, network } = config;
     const doubtSeconds = this.#ticks(DOUBT_TICKS);
     this.#outbox = new Outbox({
@@ -86,6 +104,7 @@ export class Desk {
       log,
       doubtSeconds,
       onFinished: this.#onFinished,
+      isCopied: async (loanId) => backup?.covers(loanId) ?? true,
     });
   }
 
@@ -95,9 +114,21 @@ export class Desk {
 
   /** Throws unless this service can do its work: it can write, and it saw the ledger a moment ago. */
   requireReady() {
-    this.#store.check();
+    this.#checkDisk();
     if (!this.#isCurrent()) throw new Error("The ledger was not read recently.");
     if (!this.#gate.sponsor?.usdc) throw new Error("The sponsor account does not accept USDC.");
+  }
+
+  #checkDisk() {
+    if (seconds() - this.#disk.at >= DISK_LASTS) {
+      this.#disk = { at: seconds() };
+      try {
+        this.#store.check();
+      } catch (error) {
+        this.#disk.error = error;
+      }
+    }
+    if (this.#disk.error) throw this.#disk.error;
   }
 
   /** Waits for the work under way, so a stop never cuts a send in half. */
@@ -209,10 +240,14 @@ export class Desk {
   /** One round of work: settle what is unclear, look at the ledger once, then act where something is due. */
   async cycle(): Promise<void> {
     for (const { loanId } of this.#store.pendingSends()) await this.#inTurn(() => this.#deliverFor(loanId));
+    for (const { loanId, kind, createdAt } of this.#store.pendingSends())
+      if (seconds() - createdAt >= this.#ticks(LATE_TICKS))
+        this.#alarm(alarmOf(loanId), `A ${kind} for loan ${loanId} is still without an answer.`);
     const snapshot = await this.#chain.sponsored(this.#config.sponsor.publicKey());
     const at = seconds();
     if (at - this.#sponsorAt >= SPONSOR_EVERY) await this.#readSponsor();
     await this.#gate.refreshPrice(at);
+    await this.#backup?.refresh(at);
     // Last, because from here on the service counts as ready and can open addresses.
     this.#snapshot = { ...snapshot, at };
     for (const { id } of this.#store.covered()) await this.#inTurn(() => this.#advance(id, snapshot));
@@ -257,8 +292,10 @@ export class Desk {
   #requirePlace(address: string, { userId, origin, mayOpen }: Caller) {
     if (!mayOpen) throw new BowrnError("not_invited");
     if (userId && this.#store.hasOtherAddress(userId, address)) throw new BowrnError("not_allowed");
-    const today = this.#store.openingsFrom(origin, Math.floor(seconds()) - DAY);
-    if (today >= this.#config.limits.openingsPerDay) throw new BowrnError("rate_limited");
+    const { openingsPerDay } = this.#config.limits;
+    const oldest = this.#store.openingBefore(origin, Math.floor(seconds()) - DAY, openingsPerDay);
+    if (oldest !== undefined)
+      throw new BowrnError("rate_limited", { retryAt: new Date((oldest + DAY) * 1000) });
     this.#gate.require(seconds());
   }
 
@@ -286,6 +323,7 @@ export class Desk {
     const account = seen ?? (await this.#chain.account(loan.address));
     if (account) this.#missing.forget(loan.address);
     const step = this.#look(loan, account, snapshot.ledger);
+    if (step.do === "wait" || step.do === "end") this.#due.forget(alarmOf(id));
     if (step.do === "wait") return this.#store.clear(alarmOf(id));
     if (step.do === "hold") return this.#alarm(alarmOf(id), step.reason);
     if (step.do === "end") {
@@ -293,6 +331,8 @@ export class Desk {
       const isGone = account || this.#missing.hasLasted(loan.address, this.#ticks(MISSING_TICKS));
       return isGone ? this.#end(loan, step.state) : undefined;
     }
+    if (this.#due.hasLasted(alarmOf(id), this.#ticks(LATE_TICKS)))
+      this.#alarm(alarmOf(id), `Loan ${id} needs a ${nameOf(step)}, and it does not get through.`);
     if (loan.retryAt <= seconds()) await this.#act(loan, snapshot.ledger);
   }
 
@@ -380,6 +420,7 @@ export class Desk {
   readonly #onFinished: OnFinished = (send, result, xlmReceived) => {
     const loan = this.#store.loan(send.loanId);
     this.#balances.delete(loan.address);
+    this.#store.clear(alarmOf(loan.id));
     if (result === "applied") return this.#onApplied(loan, send, xlmReceived);
     if (send.kind === "open" || send.kind === "restore") return this.#store.end(loan.id, "not_opened");
     if (send.kind === "topup") this.#store.change(loan.id, { toppedUp: false });
@@ -472,6 +513,10 @@ export class Desk {
   async #readSponsor(): Promise<LedgerAccount | undefined> {
     this.#gate.sponsor = await this.#chain.account(this.#config.sponsor.publicKey());
     this.#sponsorAt = seconds();
+    // Openings stop at the floor. This says it while there is still time to add some.
+    const spare = this.#gate.sponsor?.spendableXlm ?? 0n;
+    if (spare >= toUnits(this.#config.xlmFloor) * 2n) this.#store.clear("treasury");
+    else this.#alarm("treasury", `The sponsor has ${fromUnits(spare)} XLM to spare. Add some.`);
     return this.#gate.sponsor;
   }
 
@@ -510,6 +555,7 @@ export class Desk {
   }
 }
 
+const nameOf = (step: Moving) => (step.do === "use" ? step.permit.kind : step.do);
 const alarmOf = (loanId: number) => `loan:${loanId}`;
 const seconds = () => Date.now() / 1000;
 const iso = (time: number) => new Date(time * 1000).toISOString();

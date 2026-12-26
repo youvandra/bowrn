@@ -1,12 +1,14 @@
 import type { AddressInfo } from "node:net";
 import { pause } from "@bowrn/sdk/protocol";
 import { Access } from "./access.ts";
+import { Backup } from "./backup.ts";
 import { horizonChain } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { Desk } from "./desk.ts";
 import { Faucet } from "./faucet.ts";
 import { createApi } from "./http.ts";
 import { type Log, reasonOf } from "./log.ts";
+import { Pulse } from "./pulse.ts";
 import { type Identity, lockDatabase, Store } from "./store.ts";
 
 const MAX_PAUSE_MS = 60_000;
@@ -25,8 +27,11 @@ export async function startService(
   const lock = lockDatabase(config.database);
   const store = Store.open(config.database, identityOf(config));
   const chain = horizonChain(config.network);
-  const desk = new Desk({ config, store, chain, log });
-  const faucet = config.faucet && new Faucet(config.faucet, config.network, chain);
+  const backup = config.backup && new Backup(config.backup, config.database, store, log);
+  const desk = new Desk({ config, store, chain, backup, log });
+  const pulse = config.pulseUrl ? new Pulse(config.pulseUrl, store, log) : undefined;
+  const faucet =
+    config.faucet && new Faucet({ key: config.faucet, network: config.network, ledger: chain, store, log });
   const server = createApi({ config, access: new Access(config, store), desk, faucet, log });
 
   let running = true;
@@ -36,6 +41,7 @@ export async function startService(
     while (running) {
       try {
         await desk.cycle();
+        await pulse?.beat(Date.now() / 1000);
         failures = 0;
       } catch (error) {
         failures++;

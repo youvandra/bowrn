@@ -5,6 +5,7 @@
     "packages/sdk": {
       "entry": ["e2e/*.ts"],
       "project": ["src/**/*.ts", "test/**/*.ts", "e2e/**/*.ts"]
-    }
+    },
+    "apps/web": { "entry": ["src/prerender.tsx", "e2e/*.ts"] }
   }
 }

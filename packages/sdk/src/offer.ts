@@ -1,6 +1,6 @@
 import type { Transaction } from "@stellar/stellar-sdk";
 import { BowrnError } from "./errors.ts";
-import type { Ledger } from "./ledger.ts";
+import { type Ledger, MAX_FEE } from "./ledger.ts";
 import type { Network } from "./network.ts";
 import { type OpeningKind, readOpening } from "./opening.ts";
 import { buildPermits, ledgerOfBase, PERMIT_VERSION } from "./permits.ts";
@@ -65,6 +65,9 @@ export async function checkOffer(offer: Offer, context: OfferContext): Promise<T
   const expected = { address, sponsor, base: offer.base, ...(account && { sequence: account.sequence }) };
   const opening = readOpening(offer.kind, offer.opening, expected, network);
   if (!opening) throw new BowrnError("bad_offer", { detail: "opening transaction" });
+  // A restore is sent by the address itself, so its network fee could burn the XLM on it.
+  if (Number(opening.fee) > MAX_FEE * opening.operations.length)
+    throw new BowrnError("bad_offer", { detail: "network fee" });
   return [opening, ...buildPermits({ ...offer, address }, network).map(({ transaction }) => transaction)];
 }
 

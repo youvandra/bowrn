@@ -93,6 +93,20 @@ describe("one payment, whatever happens to the answers", () => {
     expect(await received()).toBe(0n);
   });
 
+  test("is not called failed by a server that is a little behind", async () => {
+    const { ledger, account, received } = setup();
+    const prepared = await account.preparePayment({ to: shop, amount: "8" });
+    // It lands at once, the answer is lost, and nothing sent later gets through.
+    ledger.losses.push("after", ...Array<"before">(100).fill("before"));
+    const seenAt = Date.now() + 68_000;
+    const lookUp = ledger.transaction.bind(ledger);
+    vi.spyOn(ledger, "transaction").mockImplementation(async (hash) =>
+      Date.now() < seenAt ? undefined : lookUp(hash),
+    );
+    expect(await finish(prepared.submit())).toMatchObject({ status: "confirmed" });
+    expect(await received()).toBe(80_000_000n);
+  });
+
   test("stays pending while nobody knows, and the saved payment is resumed", async () => {
     const { ledger, account, received } = setup();
     const prepared = await account.preparePayment({ to: shop, amount: "8" });

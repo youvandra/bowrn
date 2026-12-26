@@ -33,7 +33,7 @@ With `BOWRN_PRIVY_APP_ID` and `BOWRN_PRIVY_PUBLIC_KEY` set, each request about a
 
 Without them, anyone may open an address on the testnet. The signatures prove whose it is.
 
-Limits for one network address: 120 requests a minute, 40 offers an hour, 3 openings and 10 test payments a day. A user gets 20 offers an hour. Behind a proxy, set `BOWRN_BEHIND_PROXY=yes`, or all callers count as one. The proxy has to write the caller's address last in `X-Forwarded-For`.
+Limits for one network address: 120 requests a minute, 40 offers an hour, 3 openings (20 on the testnet) and 10 test payments a day. A refusal says in `retryAfter` how many seconds are left. A user gets 20 offers an hour. Behind a proxy, set `BOWRN_BEHIND_PROXY=yes`, or all callers count as one. The proxy has to write the caller's address last in `X-Forwarded-For`.
 
 ## Routes
 
@@ -50,6 +50,8 @@ Limits for one network address: 120 requests a minute, 40 offers an hour, 3 open
 
 ## Operate it
 
-`bowrnctl` uses the same environment as the service and works while it runs: `status`, `stop`, `start`, `invite`, `uninvite`, `reconcile`, `backup`, `retry`, `clear`. `stop` blocks new addresses only. Deposits are still settled.
+`bowrnctl` uses the same environment as the service and works while it runs: `status`, `stop`, `start`, `invite`, `uninvite`, `reconcile`, `backup`, `send-backup`, `retry`, `clear`. `stop` blocks new addresses only. Deposits are still settled.
 
-Never delete the database. It holds the only permits that bring a reserve back. If it is lost, restore the backup.
+Never delete the database. It holds the only permits that bring a reserve back.
+
+With the `BOWRN_BACKUP_` settings, an encrypted copy leaves the server before each opening and once an hour. While copies fail nothing opens, but deposits are still settled. With `BOWRN_PULSE_URL`, a monitor hears from the service every minute, and hears the names of its alarms. Mainnet refuses to start without both. [deploy/README.md](../../deploy/README.md) covers the server, a lost database and a hacked website.

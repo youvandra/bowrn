@@ -17,6 +17,8 @@ export type OnFinished = (send: Send, result: Exclude<Result, "pending">, xlmRec
 
 /** These use the sponsor's own sequence number, so only one can be on its way. */
 const BY_SPONSOR: ReadonlySet<SendKind> = new Set(["open", "topup", "revoke", "refund"]);
+/** These make us cover a reserve, which only the permits saved with them bring back. */
+const COVERING: ReadonlySet<SendKind> = new Set(["open", "restore"]);
 /** The network says these before it uses a number up, and time can only make them go away. */
 const TOO_SOON = /tx_too_early|minseq_age/;
 const LIFETIME_SECONDS = 60;
@@ -36,6 +38,7 @@ export class Outbox {
   readonly #network: Network;
   readonly #log: Log;
   readonly #onFinished: OnFinished;
+  readonly #isCopied: (loanId: number) => Promise<boolean>;
   readonly #doubtSeconds: number;
   readonly #absent = new Patience();
 
@@ -46,6 +49,8 @@ export class Outbox {
     network: Network;
     log: Log;
     onFinished: OnFinished;
+    /** Whether the permits of a loan are safe outside this server. */
+    isCopied: (loanId: number) => Promise<boolean>;
     /** How long a send has to stay unseen before it counts as never landed. */
     doubtSeconds: number;
   }) {
@@ -55,6 +60,7 @@ export class Outbox {
     this.#network = parts.network;
     this.#log = parts.log;
     this.#onFinished = parts.onFinished;
+    this.#isCopied = parts.isCopied;
     this.#doubtSeconds = parts.doubtSeconds;
   }
 
@@ -116,6 +122,8 @@ export class Outbox {
   async #attempt(send: Send, transaction: Transaction, isFirst: boolean): Promise<Result> {
     const known = await this.#lookUp(send);
     if (known) return known;
+    if (COVERING.has(send.kind) && !(await this.#isCopied(send.loanId)))
+      return this.#giveUpIfLost(send, transaction, isFirst);
     const result = await this.#chain.submit(await this.#envelope(send, transaction));
     if (result.outcome === "applied" || result.outcome === "failed")
       return this.#finish(send, result.outcome);
@@ -124,6 +132,10 @@ export class Outbox {
     const codes = result.codes.join(" ");
     this.#log("send.rejected", { send: send.id, kind: send.kind, codes });
     if (TOO_SOON.test(codes)) return this.#finish(send, "dead");
+    return this.#giveUpIfLost(send, transaction, isFirst);
+  }
+
+  async #giveUpIfLost(send: Send, transaction: Transaction, isFirst: boolean): Promise<Result> {
     // An earlier copy may have landed, so it is dead only if it cannot land now and did not land before.
     if (!(await this.#canNeverLand(transaction))) return "pending";
     const landed = await this.#lookUp(send);

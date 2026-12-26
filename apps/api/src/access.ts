@@ -69,7 +69,8 @@ export class Access {
   }
 
   #take(key: string, limit: number, seconds: number) {
-    if (!this.#limiter.take(key, limit, seconds)) throw new BowrnError("rate_limited");
+    const nextAt = this.#limiter.take(key, limit, seconds);
+    if (nextAt !== undefined) throw new BowrnError("rate_limited", { retryAt: new Date(nextAt * 1000) });
   }
 
   #originOf(request: IncomingMessage): string {
