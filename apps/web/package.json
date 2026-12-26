@@ -2,6 +2,7 @@
   "name": "@bowrn/web",
   "version": "0.1.0",
   "description": "The bowrn website and wallet.",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "engines": {

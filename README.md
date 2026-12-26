@@ -6,7 +6,14 @@ A new Stellar address cannot hold USDC. The network asks for a 1.5 XLM reserve f
 
 ![Three screens of the wallet. The address opens, waits for its first deposit, then holds 4.75 USDC.](.github/wallet.png)
 
-**Status:** a beta on the Stellar testnet, December 2026. It is not deployed yet and has not been audited.
+**Try it at [bowrn.youvan.dev](https://bowrn.youvan.dev/app).** It runs on the Stellar testnet with free test USDC. It asks for no account, no extension and no XLM. Opening an address, receiving 5 USDC and paying took 36 seconds on a phone-sized screen.
+
+**Status:** a beta on the Stellar testnet, December 2026. It has not been audited.
+
+## Who it is for
+
+- **People who move USDC from an exchange to their own Stellar address.** Today they buy XLM first. MetaMask's own guide asks for [1 XLM for the address and 0.5 XLM for USDC](https://support.metamask.io/configure/networks/stellar/) before a new address can receive it.
+- **Programs and agents** that need an address of their own to receive and pay USDC. The SDK opens one in a single call.
 
 ## How it works
 
@@ -28,11 +35,11 @@ The three steps on the Stellar testnet:
 
 | Step              | Transaction                                                                                                                        |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| The Opening       | [`89579337…cea2241f`](https://stellar.expert/explorer/testnet/tx/895793375e90a1b7bae7be9d2625b6c52c16482bb1af36c8e0d416fbcea2241f) |
-| The First Deposit | [`ad95fc07…4509c9cf`](https://stellar.expert/explorer/testnet/tx/ad95fc079cd2c546ebae236aef52a1f8b75d1ab676b7769de536b7c64509c9cf) |
+| The Opening       | [`5881d002…d50ef41d`](https://stellar.expert/explorer/testnet/tx/5881d002374c2926a7d0261946fcbb330a8433699e3157ae07956f10d50ef41d) |
+| The First Deposit | [`d447e560…99adcdc1`](https://stellar.expert/explorer/testnet/tx/d447e56029bca3ab5a9d19868b234a1b26a6e1808fdab0e7cde3642c99adcdc1) |
 | The Return        | [`a59786e0…a3aae562`](https://stellar.expert/explorer/testnet/tx/a59786e00b03b40c78059e17ffd8ab2e83c7b8b74c08bd66377cddb2a3aae562) |
 
-The Return is from a second address, which waited one minute before its pause. The full 30 days have never run.
+The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
 
 ## Built on Stellar
 
@@ -46,6 +53,16 @@ There is no smart contract. When an address opens, its owner signs eight transac
 | Ledger bounds                        | refuse an opening that would land too late for its permits to work | [opening.ts](packages/sdk/src/opening.ts)                                            |
 | Trustline limit                      | pauses an address, so a late deposit is refused instead of lost    | [permits.ts](packages/sdk/src/permits.ts)                                            |
 | Memo required (SEP-29)               | stops a payment without a memo to an address that asks for one     | [payment.ts](packages/sdk/src/payment.ts)                                            |
+
+## What exists already
+
+Paying reserves for new users is not new. What bowrn adds is an address that is open before any money is on its way, a key that only the owner holds, and a way back for the reserve in both endings.
+
+| Product                                                                                           | What it does                                                                                         | What is different here                                                          |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [LOBSTR](https://lobstr.freshdesk.com/support/solutions/articles/151000016655)                    | sponsored the reserve for a first MoneyGram deposit, and took it back once the user held enough XLM  | the first deposit itself brings the XLM, and an unused address closes by itself |
+| [Rozo](https://docs.rozo.ai/integration/api-doc/bridge-api/stellar-exchange-deposits-withdrawals) | gives a smart account a classic address for exchange deposits, operates it and forwards what arrives | the owner holds the key of the receiving address, and nothing is forwarded      |
+| Stellar's sponsored reserves                                                                      | lock the sponsor's XLM until the user can afford the reserve                                         | the owner signs the way back before the address opens                           |
 
 ## Who can do what
 
@@ -70,23 +87,23 @@ await account.waitUntilActive();
 await account.pay({ to, amount: "1.00" });
 ```
 
-[bowrn.md](apps/web/content/bowrn.md) is the whole documentation in one file, written to be handed to a coding agent. The website fills in its addresses and serves it at `/bowrn.md`. The SDK is not on npm yet, so the website serves the package too.
+[bowrn.md](apps/web/content/bowrn.md) is the whole documentation in one file, written to be handed to a coding agent. The website fills in its addresses and serves it at [bowrn.youvan.dev/bowrn.md](https://bowrn.youvan.dev/bowrn.md). The SDK is not on npm yet, so the website serves the package too.
 
-## Run it
+## How to run
 
-You need Node 22.18 or newer. After cloning:
+You need Node 22.18 or newer. No account, key or environment file is needed.
 
 ```bash
 npm ci
 ```
 
-Start the service on the testnet with [apps/api/README.md](apps/api/README.md), with `BOWRN_WEB_ORIGIN=http://localhost:5173` and `BOWRN_MAX_COST=off` in its settings. Then copy `apps/web/.env.example` to `apps/web/.env.local`, fill in the sponsor's address, and start the website:
-
 ```bash
-npm run dev -w apps/web
+npm run demo
 ```
 
-Open `http://localhost:5173/app`. Without a Privy app id the wallet asks for no email and keeps a throwaway key in the browser.
+Open `http://localhost:5180/app` and press **Start**. The first run takes about half a minute: it creates two testnet accounts, funds them and starts the service and the website on your computer. Everything it makes is in `data/demo`, which git ignores.
+
+To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and [apps/web/README.md](apps/web/README.md).
 
 | Folder         | What it is                                           |
 | -------------- | ---------------------------------------------------- |
@@ -101,7 +118,7 @@ Open `http://localhost:5173/app`. Without a Privy app id the wallet asks for no 
 npm run verify
 ```
 
-It runs the linter, the types, 180 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
+It runs the linter, the types, 223 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
 
 | Command                    | What it does                                        |
 | -------------------------- | --------------------------------------------------- |
@@ -120,6 +137,10 @@ git config core.hooksPath .githooks
 ## Not done yet
 
 - Email sign-in and key export through Privy are written, but have never run with a real Privy app.
+- The live service has no backup and no alarms yet, because it holds test money only. The code for both is written and tested.
 - No withdrawal from a real exchange has been tried.
 - Nothing has run on mainnet. The service refuses to start there without sign-in, encrypted backups and a monitor.
-- A licence has not been chosen.
+
+## Licence
+
+[MIT](LICENSE)

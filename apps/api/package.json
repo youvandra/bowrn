@@ -2,6 +2,7 @@
   "name": "@bowrn/api",
   "version": "0.1.0",
   "description": "The bowrn service: covers the reserve of new addresses and gets it back.",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "engines": {

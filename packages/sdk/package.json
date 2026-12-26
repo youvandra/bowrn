@@ -2,6 +2,7 @@
   "name": "@bowrn/sdk",
   "version": "0.1.0",
   "description": "Opens a Stellar USDC address before its owner holds any XLM.",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "engines": {
