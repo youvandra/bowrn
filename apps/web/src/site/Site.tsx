@@ -42,6 +42,14 @@ export const SiteFooter = () => (
           {name}
         </Link>
       ))}
+      <a
+        href="https://github.com/youvandra/bowrn"
+        target="_blank"
+        rel="noreferrer"
+        className="px-3 py-2.5 underline-offset-4 hover:underline"
+      >
+        Source
+      </a>
     </nav>
     <p>© 2026 bowrn · Built on Stellar</p>
   </div>

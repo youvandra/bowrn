@@ -2,6 +2,7 @@ import {
   CircleHelp,
   Coins,
   Hourglass,
+  KeyRound,
   Lock,
   type LucideIcon,
   MailX,
@@ -62,12 +63,19 @@ export const HELP: Answer[] = [
     answer:
       "You owe nothing, and you can open the same address again. The network refused payments sent while it was closed, so ask your exchange about them.",
   },
-  {
-    icon: MailX,
-    question: "I lost access to my email",
-    answer:
-      "Recover your email account first: your sign-in is your email. If you exported your key, import it into another Stellar wallet. bowrn cannot see or reset it.",
-  },
+  import.meta.env.VITE_PRIVY_APP_ID
+    ? {
+        icon: MailX,
+        question: "I lost access to my email",
+        answer:
+          "Recover your email account first: your sign-in is your email. If you exported your key, import it into another Stellar wallet. bowrn cannot see or reset it.",
+      }
+    : {
+        icon: KeyRound,
+        question: "I cleared my browser",
+        answer:
+          "Your key was in it. If you exported the key, import it into another Stellar wallet and your address is there. If you did not, the address is lost: bowrn never had the key.",
+      },
   {
     icon: ShieldAlert,
     question: "Someone asks for my key or code",

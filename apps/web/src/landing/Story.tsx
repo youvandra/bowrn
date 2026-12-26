@@ -38,7 +38,7 @@ const CHAPTERS: Chapter[] = [
   {
     pose: "active",
     title: "The First Deposit",
-    text: "Its first 0.25 USDC pays the opening fee and brings you 1.6 XLM. The address is yours for good.",
+    text: "Its first 0.25 USDC pays the opening fee and brings you 1.6 XLM. The reserve is now your own.",
     hash: "ad95fc079cd2c546ebae236aef52a1f8b75d1ab676b7769de536b7c64509c9cf",
     note: <Note icon={Check}>1.6 XLM of your own</Note>,
   },

@@ -40,10 +40,15 @@ const marked = new Marked({
   },
 });
 
+const REPOSITORY = "https://github.com/youvandra/bowrn";
+
 type Values = Record<
   "api" | "sponsor" | "site" | "sdk" | "errors" | "contact" | "support" | "network" | "today" | "where",
   string
->;
+> & {
+  /** Where the wallet of this build keeps its keys. Texts for the other kind are left out. */
+  keys: "email" | "browser";
+};
 
 /** Whether somebody with real USDC can use bowrn yet. The guides say so, since people arrive there with real money. */
 const TODAY = {
@@ -73,16 +78,22 @@ export function valuesOf(mode: string): Values {
     where: isMainnet ? "" : ", on the testnet for now",
     contact: support
       ? `## Contact\n\nWrite to [${support}](mailto:${support}).`
-      : "## Contact\n\nThis beta has no support address yet.",
+      : `## Contact\n\nAsk or report a problem in [an issue on GitHub](${REPOSITORY}/issues). It is public, so leave out your key.`,
+    keys: env.VITE_PRIVY_APP_ID ? "email" : "browser",
   };
 }
 
+/** `{{#email}}…{{/email}}` stays only where people sign in with an email, and `browser` only where they do not. */
 const fill = (text: string, values: Values) =>
-  text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
-    const value = values[name as keyof Values];
-    if (value === undefined) throw new Error(`The documents use an unknown value: ${name}`);
-    return value;
-  });
+  text
+    .replace(/\{\{#(email|browser)\}\}(\n?)([\s\S]*?)\{\{\/\1\}\}\2/g, (_, keys, _line, part) =>
+      keys === values.keys ? part : "",
+    )
+    .replace(/\{\{(\w+)\}\}/g, (_, name: string) => {
+      const value = values[name as keyof Values];
+      if (value === undefined) throw new Error(`The documents use an unknown value: ${name}`);
+      return value;
+    });
 
 /** Code is kept apart from the text, because the page adds a button to copy it. */
 function partsOf(tokens: Token[], links: TokensList["links"]): Part[] {

@@ -20,7 +20,7 @@ export function Toaster() {
   const { pathname } = useLocation();
   const isWallet = pathname.startsWith("/app");
   // biome-ignore lint/correctness/useExhaustiveDependencies: it runs for each new page
-  useEffect(() => toast.clearProblem(), [pathname]);
+  useEffect(() => toast.clearOld(), [pathname]);
   return (
     <div
       className={`pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 flex justify-center md:top-auto md:bottom-8 ${isWallet ? "md:left-[40%]" : ""}`}

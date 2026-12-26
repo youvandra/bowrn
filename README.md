@@ -4,6 +4,8 @@
 
 A new Stellar address cannot hold USDC. The network asks for a 1.5 XLM reserve first, so a withdrawal to a fresh address is refused. bowrn covers that reserve when the address opens, and the first 0.25 USDC to arrive pays the opening fee.
 
+Stellar already has sponsored reserves. What it lacks is a way to get them back from someone who never returns. **In bowrn the reserve comes back by itself**, from the first deposit or after 30 unused days, because the owner signs both endings before the address opens.
+
 ![Three screens of the wallet. The address opens, waits for its first deposit, then holds 4.75 USDC.](.github/wallet.png)
 
 **Try it at [bowrn.youvan.dev](https://bowrn.youvan.dev/app).** It runs on the Stellar testnet with free test USDC. It asks for no account, no extension and no XLM. Opening an address, receiving 5 USDC and paying took 36 seconds on a phone-sized screen.
@@ -13,6 +15,7 @@ A new Stellar address cannot hold USDC. The network asks for a 1.5 XLM reserve f
 ## Who it is for
 
 - **People who move USDC from an exchange to their own Stellar address.** Today they buy XLM first. MetaMask's own guide asks for [1 XLM for the address and 0.5 XLM for USDC](https://support.metamask.io/configure/networks/stellar/) before a new address can receive it.
+- **Wallets and payout apps** that cover the reserve of their users today. 1,000 users lock 1,500 XLM, also those who never come back. bowrn returns it without asking them for anything.
 - **Programs and agents** that need an address of their own to receive and pay USDC. The SDK opens one in a single call.
 
 ## How it works
@@ -29,7 +32,7 @@ stateDiagram-v2
 
 1. **The Opening.** bowrn creates the address with its reserve covered. The address holds no XLM and accepts USDC at once.
 2. **The First Deposit.** 0.25 USDC pays the fee, 1.6 XLM arrives and the address takes over its own reserve. All of it is one transaction, so it happens whole or not at all.
-3. **The Return.** An address nobody uses for 30 days is paused. A day later it closes, and the reserve goes back to bowrn. The owner owes nothing. Up to 0.25 USDC and 1 XLM left inside go to bowrn.
+3. **The Return.** An address nobody uses for 30 days is paused. A day later it closes, and the reserve goes back to bowrn. The owner owes nothing. Up to 0.25 USDC and 1 XLM left inside go to bowrn. An address with more than 1 XLM is handed to its owner in its place.
 
 The three steps on the Stellar testnet:
 
@@ -43,31 +46,33 @@ The first two were made on the live website. The Return is from a test address, 
 
 ## Built on Stellar
 
-There is no smart contract. When an address opens, its owner signs eight transactions in advance. They are the permits: each one can only settle the first deposit, pause the address or close it. The ledger enforces when they may be used.
+There is no smart contract. When an address opens, its owner signs ten transactions in advance. They are the permits: each one can only settle the first deposit, pause the address, close it, or hand it to its owner. The ledger enforces when they may be used.
 
 | Stellar feature                      | What it does here                                                  | Code                                                                                 |
 | ------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | Sponsored reserves                   | cover the 1.5 XLM, and hand it over once the fee is paid           | [opening.ts](packages/sdk/src/opening.ts), [permits.ts](packages/sdk/src/permits.ts) |
 | Minimum sequence number, and its age | hold a pause or a closing back until the address has been unused   | [permits.ts](packages/sdk/src/permits.ts)                                            |
-| Bump sequence                        | ends every permit when the first deposit settles                   | [permits.ts](packages/sdk/src/permits.ts)                                            |
+| Bump sequence                        | ends every permit once the address carries its own reserve         | [permits.ts](packages/sdk/src/permits.ts)                                            |
 | Ledger bounds                        | refuse an opening that would land too late for its permits to work | [opening.ts](packages/sdk/src/opening.ts)                                            |
 | Trustline limit                      | pauses an address, so a late deposit is refused instead of lost    | [permits.ts](packages/sdk/src/permits.ts)                                            |
 | Memo required (SEP-29)               | stops a payment without a memo to an address that asks for one     | [payment.ts](packages/sdk/src/payment.ts)                                            |
 
 ## What exists already
 
-Paying reserves for new users is not new. What bowrn adds is an address that is open before any money is on its way, a key that only the owner holds, and a way back for the reserve in both endings.
+Paying reserves for new users is not new. What bowrn adds is an address that is open before any money is on its way, a key that only the owner holds, and a way back for the reserve in every ending.
 
 | Product                                                                                           | What it does                                                                                         | What is different here                                                          |
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [LOBSTR](https://lobstr.freshdesk.com/support/solutions/articles/151000016655)                    | sponsored the reserve for a first MoneyGram deposit, and took it back once the user held enough XLM  | the first deposit itself brings the XLM, and an unused address closes by itself |
 | [Rozo](https://docs.rozo.ai/integration/api-doc/bridge-api/stellar-exchange-deposits-withdrawals) | gives a smart account a classic address for exchange deposits, operates it and forwards what arrives | the owner holds the key of the receiving address, and nothing is forwarded      |
+| [Cavos Reserve](https://www.npmjs.com/package/@cavos/reserve)                                     | creates an account in the transaction that funds it, since reserves of an empty one would be lost    | the address exists first, so an exchange can withdraw straight to it            |
+| [Grubstake](https://github.com/tedinroc/grubstake)                                                | opens an account when a CCTP transfer from another chain arrives, paid out of that transfer          | works for any payment on Stellar, such as an exchange withdrawal                |
 | Stellar's sponsored reserves                                                                      | lock the sponsor's XLM until the user can afford the reserve                                         | the owner signs the way back before the address opens                           |
 
 ## Who can do what
 
 - **The owner's key** signs everything that leaves the address. The service never receives it.
-- **The service** holds the permits. Before the first deposit they can take 0.25 USDC at most, and after it none of them works. An unused address with more than 1 XLM stays open. That last rule is the service's own, and the ledger does not enforce it.
+- **The service** holds the permits. Before the first deposit they can take 0.25 USDC at most, and after it none of them works. An unused address with more than 1 XLM is handed to its owner. That last rule is the service's own, and the ledger does not enforce it.
 - **The SDK** builds the opening and the permits itself. If the service sends anything else, or worse terms than agreed, it signs nothing.
 - **The website** is the weak point. A hacked page could ask an owner to sign a payment. A strict content policy and a [way to take the page down](deploy/README.md) limit that.
 
@@ -118,7 +123,7 @@ To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and 
 npm run verify
 ```
 
-It runs the linter, the types, 223 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
+It runs the linter, the types, 228 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
 
 | Command                    | What it does                                        |
 | -------------------------- | --------------------------------------------------- |
@@ -137,7 +142,8 @@ git config core.hooksPath .githooks
 ## Not done yet
 
 - Email sign-in and key export through Privy are written, but have never run with a real Privy app.
-- The live service has no backup and no alarms yet, because it holds test money only. The code for both is written and tested.
+- The live service has no backup and no alarms, because it holds test money only. The code for both is written and tested.
+- Addresses open one at a time, about six seconds each. Whoever comes at the same moment waits in line.
 - No withdrawal from a real exchange has been tried.
 - Nothing has run on mainnet. The service refuses to start there without sign-in, encrypted backups and a monitor.
 

@@ -64,9 +64,9 @@ export function AgreeScreen({ terms, now, isRestoring, back, notice, canAgree, b
           },
           {
             icon: CalendarClock,
-            when: "If nothing arrives",
+            when: "If less arrives",
             value: "Free",
-            text: `It pauses on ${after(terms.idleSeconds)} and closes on ${after(terms.idleSeconds + terms.graceSeconds)}. Up to ${readable(terms.maxLeftUsdc)} USDC and ${xlmOf(terms.maxLeftXlm)} left inside go to bowrn. You can open it again.`,
+            text: `It pauses on ${after(terms.idleSeconds)} and closes on ${after(terms.idleSeconds + terms.graceSeconds)}. What is inside goes to bowrn, up to ${readable(terms.maxLeftUsdc)} USDC and ${xlmOf(terms.maxLeftXlm)}. You can open it again.`,
           },
         ]}
       />

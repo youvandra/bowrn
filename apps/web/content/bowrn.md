@@ -82,10 +82,10 @@ new Bowrn({
   headers?: () => Promise<Record<string, string>>,
 });
 
-bowrn.open({ signer, limits, onSigned? }): Promise<Account>;    // opens the address, or returns the open one
-bowrn.restore({ signer, limits, onSigned? }): Promise<Account>; // lifts the pause on an unused address
-bowrn.connect({ signer }): Promise<Account>;                    // an address opened earlier. Signs nothing
-bowrn.account({ signer }): Account;                             // the same without asking the service, for when it is down
+bowrn.open({ signer, limits, onSigned?, onBusy? }): Promise<Account>;    // opens the address, or returns the open one
+bowrn.restore({ signer, limits, onSigned? }): Promise<Account>;          // lifts the pause on an unused address
+bowrn.connect({ signer }): Promise<Account>;                             // an address opened earlier. Signs nothing
+bowrn.account({ signer }): Account;                                      // the same without asking the service, for when it is down
 bowrn.terms(): Promise<Terms>;
 bowrn.openings(): Promise<"accepting" | "full" | "paused">;
 bowrn.sendTestUsdc(address): Promise<{ from: string; hash: string }>; // testnet only
@@ -124,6 +124,8 @@ interface Terms {
 
 Amounts are decimal text, such as `"8.00"`. A program passes `limits`. An app where a person reads and accepts the exact terms passes `terms` in its place.
 
+Addresses open one at a time, about six seconds each. When others are ahead, `open` keeps its place in the line for up to three minutes and calls `onBusy`. After that it ends in `busy`, and nothing was signed.
+
 ## Concepts
 
 What happens between a new key and an address that owns its reserve.
@@ -134,19 +136,20 @@ Stellar asks an address to lock 1.5 XLM before it can hold USDC: 1 for the addre
 
 ### Permits
 
-The signer signs nine transactions at once: the opening, and eight permits that bowrn holds.
+The signer signs eleven transactions at once: the opening, and ten permits that bowrn holds.
 
 | Permit      | How many | Works when                   | Takes at most                                          |
 | ----------- | -------- | ---------------------------- | ------------------------------------------------------ |
 | Opening fee | 4        | the address holds 0.25 USDC  | 0.25 USDC, and pays 1.6 XLM in the same transaction    |
 | Pause       | 2        | 30 days passed without use   | nothing. The address then accepts only up to 0.25 USDC |
 | Closing     | 2        | one day passed after a pause | 0.25 USDC and the XLM inside                           |
+| Handover    | 2        | 30 days passed               | nothing. It adds 0.5 XLM and lifts a pause             |
 
 The ledger enforces every condition in this table, so bowrn cannot use a permit early.
 
 There are several of each because a permit works once, even when it fails. The order leaves a fee permit after each pause, so a deposit that lands just before a pause still counts.
 
-After the first deposit every permit is dead. The opening fee moves the address past all of their numbers, in the same transaction.
+After the first deposit every permit is dead. The opening fee moves the address past all of their numbers, in the same transaction. A handover does the same.
 
 ### States
 
@@ -161,7 +164,7 @@ Smaller deposits add up. An address with 0.10 USDC waits for 0.15 more.
 
 ### XLM in an unused address
 
-A closing permit would move all XLM in the address. So the service does not close an address that holds more than 1 XLM. It leaves the address with its owner and takes back its reserve only. That is a rule of the service, and the ledger does not enforce it.
+A closing permit would move all XLM in the address. So the service does not close an address that holds more than 1 XLM. It uses a handover in its place: the address carries its own reserve from then on, accepts any amount of USDC, and no permit is left. That the service chooses the handover is its own rule, and the ledger does not enforce it.
 
 ## Keys
 
@@ -194,7 +197,7 @@ The SDK checks each signature against the address before it sends anything. A wr
 
 ### What is checked before you sign
 
-The SDK builds all nine transactions itself from the offer, and signs its own copies. Before that it refuses:
+The SDK builds all eleven transactions itself from the offer, and signs its own copies. Before that it refuses:
 
 - terms outside your `limits`, or different from the `terms` a person accepted
 - a sponsor other than the one in your code
@@ -306,7 +309,7 @@ There are no webhooks. Ask for the address again, every two seconds at most.
 
 ### Limits
 
-For each network address: 120 requests a minute, 40 offers an hour, 20 new addresses and 10 test payments a day. Beyond that the answer is `rate_limited`, and `error.retryAt` is the time when the same call works again.
+For each network address: 120 requests a minute, 40 offers an hour, 10 new addresses and 5 test payments a day. Everybody together gets 100 test payments a day. Beyond that the answer is `rate_limited`, and `error.retryAt` is the time when the same call works again.
 
 ## Testnet
 
@@ -325,7 +328,7 @@ Everything here runs on Stellar's test network, with USDC that is worth nothing.
 const deposit = await bowrn.sendTestUsdc(account.address);
 ```
 
-It sends 5 USDC from an ordinary address, the way an exchange sends a withdrawal. You get back the sender and the hash. Circle's own [faucet](https://faucet.circle.com) works too.
+It sends 5 USDC to an address that bowrn opened. They come from an ordinary address, the way an exchange sends a withdrawal. You get back the sender and the hash. Circle's own [faucet](https://faucet.circle.com) works too.
 
 ### Resets
 
@@ -343,12 +346,12 @@ What you trust when you use bowrn, and what you do not have to.
 
 - bowrn has no key of yours. Its permits are finished transactions, and changing one breaks its signature.
 - Before the first deposit, a permit can take 0.25 USDC and never more. Closing also takes the XLM inside, and works only after 30 unused days and a pause.
-- After the first deposit no permit works.
+- After the first deposit or a handover no permit works.
 
 ### Trusted to the service
 
 - To use the opening fee permit when a deposit arrives. If the service is down, the deposit waits in your address and you cannot pay until it is back.
-- To leave an unused address with more than 1 XLM open. See [Concepts](#xlm-in-an-unused-address).
+- To hand an unused address with more than 1 XLM to its owner, where it could close it. See [Concepts](#xlm-in-an-unused-address).
 
 ### Trusted to others
 

@@ -22,9 +22,9 @@ const change = (next: Toast | undefined) => {
 export const toast = {
   show: (message: Message) => change({ ...message, id: ++count }),
   clear: () => change(undefined),
-  /** After a move to another page, a problem of the page before is about nothing any more. */
-  clearProblem: () => {
-    if (shown?.tone === "problem") change(undefined);
+  /** After a move to another page, only good news is still about something. */
+  clearOld: () => {
+    if (shown && shown.tone !== "good") change(undefined);
   },
 };
 

@@ -39,6 +39,7 @@ bowrn does the third. When the address opens, the user signs in advance what may
 
 ## Where this fits
 
+- A wallet or an app that covers reserves today, and wants them back from users who never return.
 - Payouts to people who have never held a coin.
 - An app where each user gets a USDC address at sign-up.
 - An agent that earns or spends USDC and needs an address of its own.
