@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { addEthereum } from "./ethereum.ts";
 import { createWorld, STATES, shop, type World } from "./world.ts";
 
 interface Screen {
@@ -9,6 +10,8 @@ interface Screen {
   /** Text that proves the right screen is showing. */
   shows: string;
   act?: (page: Page) => Promise<void>;
+  /** With an Ethereum wallet in the browser. */
+  hasEthereum?: boolean;
 }
 
 const fillPayment = async (page: Page, to: string) => {
@@ -22,6 +25,13 @@ const pay = async (page: Page) => {
 };
 
 const agree = (page: Page) => page.getByRole("button", { name: "Agree & Open" }).click();
+const connectBase = (page: Page) => page.getByRole("button", { name: "Connect MetaMask" }).click();
+const bring = async (page: Page) => {
+  await connectBase(page);
+  await page.getByLabel("Amount in USDC").fill("5");
+  await page.getByRole("button", { name: "Bring USDC" }).click();
+};
+const ARRIVED = { state: "arrived", amount: "4.9993500", hash: "c".repeat(64) };
 const LIMITED = { code: "rate_limited", retryAfter: 7_200 };
 /** Another address that begins and ends like this one. */
 const twinOf = (address: string) => `${address.slice(0, 8)}${"A".repeat(40)}${address.slice(-8)}`;
@@ -81,6 +91,35 @@ const SCREENS: Record<string, Screen> = {
   down: { path: "/app", world: { status: "down", stellar: "down" }, shows: "can’t load right now" },
   receive: { path: "/app/receive", shows: "From an Exchange" },
   exchange: { path: "/app/receive/exchange", shows: "Not with real USDC yet" },
+  "base-no-wallet": { path: "/app/receive/base", shows: "No Ethereum wallet" },
+  "base-connect": { path: "/app/receive/base", hasEthereum: true, shows: "Connect MetaMask" },
+  "base-amount": {
+    path: "/app/receive/base",
+    world: { status: STATES.waiting },
+    hasEthereum: true,
+    shows: "20.00 available on Base",
+    act: connectBase,
+  },
+  "base-progress": {
+    path: "/app/receive/base",
+    hasEthereum: true,
+    shows: "You can close this page",
+    act: bring,
+  },
+  "base-arrived": {
+    path: "/app/receive/base",
+    world: { arrival: ARRIVED },
+    hasEthereum: true,
+    shows: "4.99935 USDC arrived",
+    act: bring,
+  },
+  "base-refused": {
+    path: "/app/receive/base",
+    world: { arrival: { state: "refused" } },
+    hasEthereum: true,
+    shows: "can’t finish this",
+    act: bring,
+  },
   send: { path: "/app/send", shows: "19.75 available" },
   "send-errors": {
     path: "/app/send",
@@ -133,7 +172,7 @@ const SCREENS: Record<string, Screen> = {
   },
 };
 
-for (const [name, { path, world, isSignedOut = false, shows, act }] of Object.entries(SCREENS)) {
+for (const [name, { path, world, isSignedOut = false, shows, act, hasEthereum }] of Object.entries(SCREENS)) {
   test(`${name} fits its window and can be used by everyone`, async ({ page }, { project }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -141,6 +180,7 @@ for (const [name, { path, world, isSignedOut = false, shows, act }] of Object.en
       if (message.text().includes("Content Security Policy")) errors.push(message.text());
     });
     await createWorld(page, world, !isSignedOut);
+    if (hasEthereum) await addEthereum(page);
     await page.goto(path);
     await act?.(page);
     await expect(page.getByText(shows).first()).toBeVisible({ timeout: 15_000 });

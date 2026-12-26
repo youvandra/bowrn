@@ -17,7 +17,7 @@ export const Exchange = () => (
       <Withdrawal />
     </div>
     <Screen>
-      <ReceiveScreen address={SAMPLE_ADDRESS} network="Stellar" />
+      <ReceiveScreen address={SAMPLE_ADDRESS} network="Stellar" hasBridge={false} />
     </Screen>
   </section>
 );

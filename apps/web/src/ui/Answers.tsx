@@ -1,4 +1,5 @@
 import {
+  Blocks,
   CircleHelp,
   Coins,
   Hourglass,
@@ -41,6 +42,12 @@ export const HELP: Answer[] = [
     question: "My deposit has not arrived",
     answer:
       "Check three things at your exchange: the network was Stellar, the address matches group by group, and the withdrawal has left. An exchange can hold a withdrawal to a new address for a day or more.",
+  },
+  {
+    icon: Blocks,
+    question: "My USDC from Base has not arrived",
+    answer:
+      "Open Receive and choose From Base. The page shows how far it is. Most take under a minute, and some about 20 minutes. Your USDC cannot go to anyone else: the transfer names your address.",
   },
   {
     icon: Coins,

@@ -105,6 +105,11 @@ export interface World {
   paidFrom?: string;
   /** What happens to a payment that is sent. */
   payment: "applied" | "lost";
+  /** Whether the service can finish a transfer from Base, and how far it says one is. */
+  isBridgeReady: boolean;
+  arrival: { state: string; amount?: string; hash?: string } | "down";
+  /** Every transfer the service was told about. */
+  arrivals: unknown[];
   /** Every payment that reached Stellar. */
   sent: string[];
 }
@@ -120,6 +125,9 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
     history: "there",
     payment: "applied",
     sent: [],
+    isBridgeReady: true,
+    arrival: { state: "leaving" },
+    arrivals: [],
     ...given,
   };
   if (isSignedIn) {
@@ -128,19 +136,31 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
       sessionStorage.setItem("seeded", "yes");
     }, key.secret());
   }
-  await page.route("**/api/v1/**", (route) => {
-    const path = new URL(route.request().url()).pathname.replace("/api/v1/", "");
-    if (path === "status") return json(route, { openings: world.openings });
-    if (path === "terms") return json(route, TERMS);
-    if (path === "offers") return json(route, world.refusal, 503);
-    if (path === "test-payments") return json(route, world.refusal, 503);
-    if (world.status === "down") return route.abort();
-    if (world.status === "silent") return undefined;
-    return world.status ? json(route, world.status) : json(route, { code: "not_found" }, 404);
-  });
+  await page.route("**/api/v1/**", (route) => answerService(route, world));
   await page.route("**/api/readyz", (route) => json(route, { ready: true }));
   await page.route("https://horizon-testnet.stellar.org/**", (route) => answerStellar(route, world));
   return world;
+}
+
+function answerService(route: Route, world: World) {
+  const path = new URL(route.request().url()).pathname.replace("/api/v1/", "");
+  const answers: Record<string, () => unknown> = {
+    status: () => json(route, { openings: world.openings }),
+    terms: () => json(route, TERMS),
+    offers: () => json(route, world.refusal, 503),
+    "test-payments": () => json(route, world.refusal, 503),
+    bridge: () => json(route, { ready: world.isBridgeReady }),
+    arrivals: () => {
+      if (world.arrival === "down") return route.abort();
+      world.arrivals.push(route.request().postDataJSON());
+      return json(route, world.arrival);
+    },
+  };
+  const answer = answers[path];
+  if (answer) return answer();
+  if (world.status === "down") return route.abort();
+  if (world.status === "silent") return undefined;
+  return world.status ? json(route, world.status) : json(route, { code: "not_found" }, 404);
 }
 
 function answerStellar(route: Route, world: World) {

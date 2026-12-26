@@ -2,7 +2,7 @@ import type { AddressStatus } from "@bowrn/sdk";
 import { BowrnError } from "@bowrn/sdk";
 import { QueryClient, QueryClientProvider, useIsMutating } from "@tanstack/react-query";
 import { CloudOff } from "lucide-react";
-import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { SessionProvider } from "../session/SessionProvider.tsx";
 import { useSession, useSignedIn } from "../session/session.ts";
@@ -23,6 +23,11 @@ import { ExchangeScreen } from "./screens/Exchange.tsx";
 import { ReceiveScreen } from "./screens/Receive.tsx";
 import { Loading, Trouble } from "./screens/Waiting.tsx";
 import { timeOf } from "./text.ts";
+
+/** Loaded when it is opened: it brings the code for Ethereum wallets. */
+const BridgePage = lazy(() =>
+  import("../bridge/BridgePage.tsx").then(({ BridgePage }) => ({ default: BridgePage })),
+);
 
 const client = new QueryClient({
   defaultOptions: {
@@ -131,9 +136,27 @@ function Opened({ status }: { status: AddressStatus }) {
       <Route index element={<HomePage status={status} />} />
       <Route
         path="receive"
-        element={canReceive ? <ReceiveScreen address={address} network={config.networkName} /> : home}
+        element={
+          canReceive ? (
+            <ReceiveScreen address={address} network={config.networkName} hasBridge={config.isTestnet} />
+          ) : (
+            home
+          )
+        }
       />
       <Route path="receive/exchange" element={canReceive ? <ExchangeScreen address={address} /> : home} />
+      <Route
+        path="receive/base"
+        element={
+          canReceive && config.isTestnet ? (
+            <Suspense fallback={<Loading />}>
+              <BridgePage status={status} />
+            </Suspense>
+          ) : (
+            home
+          )
+        }
+      />
       <Route path="send/*" element={state === "active" ? <SendPages status={status} /> : home} />
       <Route path="activity" element={<ActivityPage status={status} />} />
       <Route path="settings" element={<SettingsPage address={address} />} />
@@ -189,6 +212,7 @@ const TITLES: Record<string, string> = {
   "/app/agree": "Open your address",
   "/app/receive": "Receive",
   "/app/receive/exchange": "From an exchange",
+  "/app/receive/base": "From Base",
   "/app/send": "Send",
   "/app/send/review": "Check your payment",
   "/app/send/result": "Payment",

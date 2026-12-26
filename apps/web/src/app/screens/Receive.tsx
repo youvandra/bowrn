@@ -1,4 +1,4 @@
-import { Building2, Eye, StickyNote, Waypoints } from "lucide-react";
+import { Blocks, Building2, Eye, StickyNote, Waypoints } from "lucide-react";
 import { useState } from "react";
 import { renderSVG } from "uqr";
 import { FullAddress } from "../../ui/Address.tsx";
@@ -11,7 +11,13 @@ import { Page } from "../Frame.tsx";
 const qrOf = (text: string) =>
   `data:image/svg+xml,${encodeURIComponent(renderSVG(text, { border: 0, blackColor: "#10291f", whiteColor: "transparent" }))}`;
 
-export function ReceiveScreen({ address, network }: { address: string; network: string }) {
+interface ReceiveProps {
+  address: string;
+  network: string;
+  hasBridge: boolean;
+}
+
+export function ReceiveScreen({ address, network, hasBridge }: ReceiveProps) {
   const [isCopied, setCopied] = useState(false);
   return (
     <Page title="Receive USDC" back="/app">
@@ -40,6 +46,11 @@ export function ReceiveScreen({ address, network }: { address: string; network: 
         <RowLink icon={Building2} to="exchange">
           From an Exchange
         </RowLink>
+        {hasBridge && (
+          <RowLink icon={Blocks} to="base" hint="With an Ethereum wallet">
+            From Base
+          </RowLink>
+        )}
       </Rows>
     </Page>
   );

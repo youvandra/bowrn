@@ -57,7 +57,7 @@ function problemOfReceiver(to: string, own: string): string | undefined {
 }
 
 /** Reads "1,000.50" and refuses "1,50", which means different amounts in different countries. */
-function readAmount(typed: string): string | undefined {
+export function readAmount(typed: string): string | undefined {
   const text = typed.trim().replace(/^\./, "0.").replace(/\.$/, "");
   if (/^\d{1,3}(,\d{3})+(\.\d{1,7})?$/.test(text)) return text.replaceAll(",", "");
   return /^\d{1,12}(\.\d{1,7})?$/.test(text) ? text : undefined;
