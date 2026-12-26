@@ -64,6 +64,11 @@ export class Account {
     return this.#inTurn(async () => settle(await this.#sign(request), this.#ledger));
   }
 
+  /** Throws the reason if this payment could not be sent now. Signs nothing. */
+  async checkPayment(request: PaymentRequest): Promise<void> {
+    await buildPayment(this.address, request, this.#network, this.#ledger);
+  }
+
   /** Submit it before preparing the next one: two prepared together would share a sequence number. */
   async preparePayment(request: PaymentRequest): Promise<PreparedPayment> {
     const transaction = await this.#sign(request);

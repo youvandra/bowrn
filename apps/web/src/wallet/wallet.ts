@@ -1,0 +1,62 @@
+import { type AddressStatus, Bowrn, BowrnError, type Terms } from "@bowrn/sdk";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { type SignedIn, useSignedIn } from "../session/session.ts";
+import { config } from "./config.ts";
+import { readHistory } from "./history.ts";
+
+export const createBowrn = (headers?: SignedIn["headers"]) =>
+  new Bowrn({
+    url: config.api,
+    sponsor: config.sponsor,
+    network: config.network,
+    ...(headers && { headers }),
+  });
+
+export function useBowrn(): Bowrn {
+  const { headers } = useSignedIn();
+  return useMemo(() => createBowrn(headers), [headers]);
+}
+
+/** Null where bowrn has not opened this address. */
+export type Status = AddressStatus | null;
+export const statusKey = (address: string | undefined) => ["status", address] as const;
+
+const WAITING_MS = 3_000;
+const SETTLED_MS = 15_000;
+
+export function useStatus() {
+  const { address } = useSignedIn();
+  const bowrn = useBowrn();
+  return useQuery<Status>({
+    // A new key gets a new address. The page stays while its status is read.
+    placeholderData: keepPreviousData,
+    queryKey: statusKey(address),
+    queryFn: () => (address ? readStatus(bowrn, address) : null),
+    refetchInterval: ({ state }) => (state.data?.state === "waiting" ? WAITING_MS : SETTLED_MS),
+  });
+}
+
+/** Nothing is signed here, so the key is not needed. */
+async function readStatus(bowrn: Bowrn, address: string): Promise<Status> {
+  try {
+    return await (await bowrn.connect({ signer: { address, sign: refuse } })).status();
+  } catch (error) {
+    if (error instanceof BowrnError && error.code === "not_found") return null;
+    throw error;
+  }
+}
+const refuse = () => Promise.reject(new Error("Reading a status signs nothing."));
+
+export function useHistory(address: string) {
+  return useQuery({
+    queryKey: ["history", address],
+    queryFn: () => readHistory(address),
+    refetchInterval: SETTLED_MS,
+  });
+}
+
+export function useTerms() {
+  const bowrn = useBowrn();
+  return useQuery<Terms>({ queryKey: ["terms"], queryFn: () => bowrn.terms() });
+}

@@ -1,0 +1,98 @@
+/* The only place where colours, type, radius and spacing are defined. */
+@import "tailwindcss";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --color-*: initial;
+  --color-canvas: #fbf7ec;
+  --color-wall: #f8ebd1; /* the painted wall in the pictures */
+  --color-surface: #fffdf8;
+  --color-sunken: #f1e9d8;
+  --color-line: #ddd3bd;
+  --color-field: #857c69; /* borders of fields, 3:1 on every ground */
+  --color-ink: #10291f;
+  --color-ink-2: #46594f;
+  --color-green: #17714f;
+  --color-forest: #113d2c;
+  --color-on-forest: #fbf3e0;
+  --color-on-forest-2: #b9cdbf;
+  --color-amber: #ffb52e;
+  --color-danger: #b32c17;
+
+  --font-sans: "General Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-note: 0.875rem;
+  --text-note--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-lead: 1.1875rem;
+  --text-lead--line-height: 1.8125rem;
+  --text-title: 1.75rem;
+  --text-title--line-height: 2.125rem;
+  --text-title--letter-spacing: -0.025em;
+  --text-h2: clamp(2.125rem, 1.45rem + 2.8vw, 3.5rem);
+  --text-h2--line-height: 1.06;
+  --text-h2--letter-spacing: -0.035em;
+  --text-h1: clamp(2.9rem, 1.9rem + 4.1vw, 5rem);
+  --text-h1--line-height: 1.02;
+  --text-h1--letter-spacing: -0.038em;
+  --text-balance: 3.75rem;
+  --text-balance--line-height: 1;
+  --text-balance--letter-spacing: -0.045em;
+  --text-price: clamp(6rem, 3rem + 13vw, 13rem);
+  --text-price--line-height: 0.9;
+  --text-price--letter-spacing: -0.06em;
+
+  --radius-*: initial;
+  --radius-control: 0.75rem;
+  --radius-plate: 0.25rem;
+  --radius-card: 1.25rem;
+
+  --shadow-plate: 0 1px 0 rgb(16 41 31 / 0.12), 0 8px 20px rgb(16 41 31 / 0.18);
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    color-scheme: light;
+  }
+  body {
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    text-wrap: balance;
+  }
+  /* A title gets the focus after a move to another page. It is a place to start reading, nothing to press. */
+  h1:focus {
+    outline: none;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-green);
+    outline-offset: 3px;
+  }
+  .on-forest :focus-visible {
+    outline-color: var(--color-amber);
+  }
+}
+
+@utility page {
+  width: min(100% - 2.5rem, 80rem);
+  margin-inline: auto;
+}
+@utility band {
+  padding-block: clamp(4.5rem, 3rem + 6vw, 8.5rem);
+}

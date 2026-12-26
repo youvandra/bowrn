@@ -1,0 +1,38 @@
+import { Keypair } from "@stellar/stellar-sdk";
+import { type ReactNode, useMemo, useState } from "react";
+import { type Session, SessionContext } from "./session.ts";
+
+const SAVED_AS = "bowrn.testnet-key";
+
+/** Testnet only: a throwaway key in this browser, so the wallet can be tried without an account anywhere. */
+export default function DeviceSession({ children }: { children: ReactNode }) {
+  const [secret, setSecret] = useState(() => localStorage.getItem(SAVED_AS));
+  const session = useMemo<Session>(() => {
+    if (!secret) {
+      const start = () => {
+        const created = Keypair.random().secret();
+        localStorage.setItem(SAVED_AS, created);
+        setSecret(created);
+      };
+      return { phase: "out", signIn: { by: "device", start } };
+    }
+    const key = Keypair.fromSecret(secret);
+    const address = key.publicKey();
+    return {
+      phase: "in",
+      name: "This browser",
+      address,
+      signer: async () => ({ address, sign: async (hash) => key.sign(hash) }),
+      headers: async () => ({}),
+      canExportKey: true,
+      exportKey: async () => secret,
+      signOutWarning:
+        "This browser holds the only copy of your key. Signing out deletes it, and with it the way to your address.",
+      signOut: async () => {
+        localStorage.removeItem(SAVED_AS);
+        setSecret(null);
+      },
+    };
+  }, [secret]);
+  return <SessionContext value={session}>{children}</SessionContext>;
+}

@@ -25,6 +25,14 @@ test("opens with no XLM, and the first deposit makes it active", async () => {
   expect((await ledger.account(signer.address))?.sponsoredEntries).toBe(0);
 });
 
+test("says when the signing is done and the service starts", async () => {
+  const { bowrn, service } = await createWorld();
+  const signer = randomSigner();
+  const seen: number[][] = [];
+  await bowrn.open({ signer, limits: LIMITS, onSigned: () => seen.push([signer.signed, service.opened]) });
+  expect(seen).toEqual([[9, 0]]);
+});
+
 test.each(["before", "after"] as const)(
   "an answer lost %s the work still ends in one address",
   async (when) => {

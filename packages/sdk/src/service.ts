@@ -55,10 +55,12 @@ const statusShape = z.object({
     }),
   ),
 });
+const openingsShape = z.object({ openings: z.enum(["accepting", "full", "paused"]) });
 const testPaymentShape = z.object({ from: address, hash });
 const failureShape = z.object({ code: z.string(), message: z.string().optional() });
 
 export type AddressStatus = z.infer<typeof statusShape>;
+export type Openings = z.infer<typeof openingsShape>["openings"];
 export type TestPayment = z.infer<typeof testPaymentShape>;
 
 export interface ServiceOptions {
@@ -82,6 +84,10 @@ export class Service {
 
   terms(): Promise<Terms> {
     return this.#request(termsShape, "/v1/terms");
+  }
+
+  async openings(): Promise<Openings> {
+    return (await this.#request(openingsShape, "/v1/status")).openings;
   }
 
   offer(forAddress: string, kind: Offer["kind"]): Promise<Offer> {

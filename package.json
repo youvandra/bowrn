@@ -19,11 +19,15 @@
     "test": "vitest run",
     "test:testnet": "node --conditions=bowrn-source packages/sdk/e2e/testnet.ts",
     "test:testnet:api": "node --conditions=bowrn-source apps/api/e2e/testnet.ts",
+    "test:testnet:web": "node --conditions=bowrn-source apps/web/e2e/testnet.ts",
+    "test:screens": "npm run test:screens -w apps/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "verify": "npm run lint && npm run typecheck && npm test && npm run check:unused && npm run check:copies && npm run build"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "jscpd": "^5.4.4",
     "knip": "^6.58.0",
@@ -31,6 +35,14 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "axios": "^1.23.0"
+    "axios": "^1.23.0",
+    "es-toolkit": "^1.53.1",
+    "semver@7": "^7.8.6",
+    "viem": {
+      "ws": "^8.23.0"
+    },
+    "@reown/appkit-wallet": {
+      "zod": "^4.6.7"
+    }
   }
 }

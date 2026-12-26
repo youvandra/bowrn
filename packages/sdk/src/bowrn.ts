@@ -3,7 +3,13 @@ import { BowrnError } from "./errors.ts";
 import { horizonLedger, type Ledger } from "./ledger.ts";
 import { type Network, TESTNET } from "./network.ts";
 import { checkOffer, type Offer } from "./offer.ts";
-import { type AddressStatus, Service, type ServiceOptions, type TestPayment } from "./service.ts";
+import {
+  type AddressStatus,
+  type Openings,
+  Service,
+  type ServiceOptions,
+  type TestPayment,
+} from "./service.ts";
 import { type Signer, signTransaction } from "./signer.ts";
 import type { Consent, Terms } from "./terms.ts";
 
@@ -14,6 +20,12 @@ export interface BowrnOptions extends ServiceOptions {
   /** Replaces Horizon, for tests or another provider. */
   ledger?: Ledger;
 }
+
+export type OpenRequest = Consent & {
+  signer: Signer;
+  /** Runs once everything is signed and the service starts its part. */
+  onSigned?: () => void;
+};
 
 const OFFER_ATTEMPTS = 4;
 
@@ -34,14 +46,19 @@ export class Bowrn {
     return this.#service.terms();
   }
 
+  /** Whether new addresses can open now. Existing addresses work either way. */
+  openings(): Promise<Openings> {
+    return this.#service.openings();
+  }
+
   /**
    * Opens the signer's address, or returns it if bowrn already did: running a program twice opens one address.
    * An address that closed is opened again under the consent given here.
    */
-  async open({ signer, ...consent }: { signer: Signer } & Consent): Promise<Account> {
-    const known = await this.#find(signer.address);
-    if (!known || known.state === "closed") await this.#agree("open", signer, consent);
-    return this.#account(signer);
+  async open(request: OpenRequest): Promise<Account> {
+    const known = await this.#find(request.signer.address);
+    if (!known || known.state === "closed") await this.#agree("open", request);
+    return this.#account(request.signer);
   }
 
   /** Returns an address bowrn opened earlier. Signs nothing. */
@@ -51,9 +68,9 @@ export class Bowrn {
   }
 
   /** Lifts the pause on an unused address and starts its idle time again, under the consent given here. */
-  async restore({ signer, ...consent }: { signer: Signer } & Consent): Promise<Account> {
-    await this.#agree("restore", signer, consent);
-    return this.#account(signer);
+  async restore(request: OpenRequest): Promise<Account> {
+    await this.#agree("restore", request);
+    return this.#account(request.signer);
   }
 
   /** Testnet only: has the service send test USDC to an address. */
@@ -61,7 +78,7 @@ export class Bowrn {
     return this.#service.testPayment(address);
   }
 
-  async #agree(kind: Offer["kind"], signer: Signer, consent: Consent): Promise<void> {
+  async #agree(kind: Offer["kind"], { signer, onSigned, ...consent }: OpenRequest): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
         const offer = await this.#service.offer(signer.address, kind);
@@ -75,6 +92,7 @@ export class Bowrn {
         });
         const signatures: string[] = [];
         for (const transaction of transactions) signatures.push(await signTransaction(signer, transaction));
+        onSigned?.();
         await this.#service.accept(offer.id, signer.address, signatures);
         return;
       } catch (error) {

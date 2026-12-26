@@ -39,6 +39,16 @@ async function finish<T>(job: Promise<T>): Promise<T> {
   return settled;
 }
 
+test("a payment can be checked without signing it", async () => {
+  const { account, signer, received } = setup();
+  await account.checkPayment({ to: shop, amount: "8" });
+  await expect(account.checkPayment({ to: shop, amount: "11" })).rejects.toMatchObject({
+    code: "insufficient_usdc",
+  });
+  expect(signer.signed).toBe(0);
+  expect(await received()).toBe(0n);
+});
+
 describe("one payment, whatever happens to the answers", () => {
   test("pays without the service", async () => {
     const { account, received } = setup();
