@@ -46,6 +46,31 @@ The first two were made on the live website. The Return is from a test address, 
 
 **USDC from another chain can be the first deposit.** In the wallet, choose **Receive** and then **From Base**. We tried it on the live website with a new address that held 0 XLM. 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0xc47136c705d9e52041910bab8ca6c3d619c69ede945570e0720291c1bc897668) through Circle's CCTP and [arrived on Stellar](https://stellar.expert/explorer/testnet/tx/0c76b59ac30c9a91cd372e58e121b927510b001f93ed6dd30235f4c5d546bcee) 9 seconds later. After 10 more seconds the address was active with 1.6 XLM. A program signed that transfer. We then made one by hand with OKX Wallet, to an address that was already active: 2 USDC [left](https://sepolia.basescan.org/tx/0x28f65d9ec91b14fb9c89634c73ad8797f9d3b31cc7ec38d96772ca28111708cb) and [arrived](https://stellar.expert/explorer/testnet/tx/5f2133f54f738615095f59aa385888b5964c2ed5ef761cbf0a23363348ad7dc1) 12 seconds later. The service pays the network for the arrival, because a new address cannot. [bridge.ts](apps/api/src/bridge.ts) does this, and [cctp.ts](packages/sdk/e2e/cctp.ts) shows the same in one program without the service.
 
+## Architecture
+
+The SDK runs where the owner's key is. The service covers the reserve and gets it back. Stellar holds the money and enforces the rules.
+
+```mermaid
+flowchart TB
+    owner["<b>Wallet, app or agent</b><br/>runs the bowrn SDK<br/>holds the owner's key"]
+    base["<b>Base Sepolia</b>"]
+    circle["<b>Circle CCTP</b>"]
+    service["<b>bowrn service</b><br/>keeps the permits in SQLite"]
+    stellar["<b>Stellar</b><br/>holds the owner's address"]
+
+    owner -->|payments| stellar
+    owner -->|signatures| service
+    owner -.->|USDC leaves| base
+    base -.-> circle
+    circle -.->|signed message| service
+    service -->|opens, settles, closes| stellar
+    service -.->|finishes transfers from Base| stellar
+```
+
+The SDK builds the opening and the permits, signs them and sends the service the signatures. The service saves them and sends the opening. It then reads the ledger every five seconds, and sends the permit that fits what happened. An active address no longer needs the service, because its payments go from the SDK straight to Stellar.
+
+USDC from Base takes the dotted path. The owner's Ethereum wallet hands it to Circle's contract on Base Sepolia. Circle signs a message that names the receiver, and the service delivers that message to Stellar. bowrn never holds the USDC.
+
 ## Built on Stellar
 
 There is no smart contract. When an address opens, its owner signs ten transactions in advance. They are the permits: each one can only settle the first deposit, pause the address, close it, or hand it to its owner. The ledger enforces when they may be used.
@@ -78,7 +103,7 @@ Paying reserves for new users is not new. What bowrn adds is an address that is 
 - **The SDK** builds the opening and the permits itself. If the service sends anything else, or worse terms than agreed, it signs nothing.
 - **The website** is the weak point. A hacked page could ask an owner to sign a payment. A strict content policy and a [way to take the page down](deploy/README.md) limit that.
 
-Every transaction of the service is saved before it is sent. The tests kill it at three moments of each kind of transaction, and the owner's money and the reserve come out right every time.
+Every transaction of the service is saved before it is sent. The tests kill it at three moments of each of the eight transactions that open, settle and close an address. The owner's money and the reserve come out right every time.
 
 ## Use it from a program
 
