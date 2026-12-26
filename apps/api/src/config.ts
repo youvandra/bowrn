@@ -16,6 +16,8 @@ const shape = z.object({
   BOWRN_SPONSOR_KEY_FILE: z.string().min(1),
   /** Sends test USDC on request. Testnet only. */
   BOWRN_FAUCET_KEY_FILE: z.string().min(1).optional(),
+  /** Pays the network to finish transfers from another chain. Testnet only. */
+  BOWRN_BRIDGE_KEY_FILE: z.string().min(1).optional(),
   BOWRN_DATABASE: z.string().min(1),
   /** The one web origin allowed to call this service from a browser, or "*" for all of them on a testnet. */
   BOWRN_WEB_ORIGIN: z.union([z.literal("*"), z.url()]).optional(),
@@ -75,6 +77,7 @@ export interface Config {
   network: Network;
   sponsor: Keypair;
   faucet: Keypair | undefined;
+  bridge: Keypair | undefined;
   database: string;
   webOrigin: string | undefined;
   /** Undefined where nobody signs in, which only a testnet allows. */
@@ -121,6 +124,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     network: { ...network, horizon: values.BOWRN_HORIZON ?? network.horizon },
     sponsor,
     faucet: values.BOWRN_FAUCET_KEY_FILE ? readKey(values.BOWRN_FAUCET_KEY_FILE) : undefined,
+    bridge: values.BOWRN_BRIDGE_KEY_FILE ? readKey(values.BOWRN_BRIDGE_KEY_FILE) : undefined,
     database: values.BOWRN_DATABASE,
     webOrigin: values.BOWRN_WEB_ORIGIN,
     signIn,
@@ -209,6 +213,8 @@ function requireSafeForMainnet(values: Values) {
     !values.BOWRN_PULSE_URL &&
       "someone has to hear when it fails, so set BOWRN_PULSE_URL and BOWRN_ALARM_URL",
     values.BOWRN_FAUCET_KEY_FILE && "there is no test money, so remove BOWRN_FAUCET_KEY_FILE",
+    values.BOWRN_BRIDGE_KEY_FILE &&
+      "transfers from another chain are for the testnet, so remove BOWRN_BRIDGE_KEY_FILE",
   ].filter(Boolean);
   if (missing.length > 0) throw new Error(`Mainnet is refused: ${missing.join("; ")}.`);
 }

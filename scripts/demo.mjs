@@ -1,5 +1,5 @@
 // All of bowrn on this computer, against Stellar's testnet, with throwaway keys: npm run demo
-// The first start creates two accounts and buys them test USDC, which takes about half a minute.
+// The first start creates three accounts and buys them test USDC, which takes about half a minute.
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ const keyFile = (name) => join(folder, `${name}.key`);
 
 const isNew = !existsSync(database);
 if (isNew) {
-  console.log("Creating two testnet accounts. This happens once.");
+  console.log("Creating three testnet accounts. This happens once.");
   // Left by a first start that did not finish. Without a database, nothing was opened with these keys.
   rmSync(folder, { recursive: true, force: true });
   execFileSync(process.execPath, [SOURCE, script("ctl.ts"), "testnet-keys", folder], { stdio: "inherit" });
@@ -30,6 +30,8 @@ const env = {
   BOWRN_SPONSOR: sponsor,
   BOWRN_SPONSOR_KEY_FILE: keyFile("sponsor"),
   BOWRN_FAUCET_KEY_FILE: keyFile("faucet"),
+  // A demo that was created before this key existed goes on without it.
+  BOWRN_BRIDGE_KEY_FILE: existsSync(keyFile("bridge")) ? keyFile("bridge") : "",
   BOWRN_DATABASE: database,
   BOWRN_WEB_ORIGIN: SITE,
   BOWRN_MAX_COST: "off",

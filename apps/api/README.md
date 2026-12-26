@@ -48,6 +48,16 @@ Limits for one network address: 120 requests a minute, 40 offers an hour, 3 open
 | `POST /v1/addresses`         | takes the signatures and opens the address                                 |
 | `GET /v1/addresses/:address` | its state, balances and events                                             |
 | `POST /v1/test-payments`     | 5 test USDC                                                                |
+| `GET /v1/bridge`             | whether a transfer from Base Sepolia can be finished now                   |
+| `POST /v1/arrivals`          | follows a transfer from Base Sepolia to its end; safe to repeat            |
+
+## USDC from Base
+
+With `BOWRN_BRIDGE_KEY_FILE`, the service finishes transfers that left Base Sepolia through Circle's CCTP. The receiving address holds no XLM, so an account of the service pays the network, about 0.004 XLM each. It never holds the USDC: Circle's message names the receiver, and Circle's contract pays that address in the same transaction.
+
+- The hash on Stellar is saved before the transaction is sent. After a crash it is looked up first.
+- Transfers under 1 USDC, and those for addresses that were not opened here, are refused.
+- A fast transfer that waits for more than a day needs a new signature from Circle. The service does not ask for one yet, so mainnet refuses this setting.
 
 ## Operate it
 

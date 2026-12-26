@@ -8,6 +8,9 @@ import type { Config, SignIn } from "./config.ts";
 import { Limiter } from "./limiter.ts";
 import type { Store } from "./store.ts";
 
+/** New transfers from another chain, for one network address. */
+const ARRIVALS_PER_HOUR = 20;
+
 /** Who asks for an address. */
 export interface Caller {
   /** Missing where nobody signs in. */
@@ -56,6 +59,10 @@ export class Access {
     const { testPaymentsPerDay, testPaymentsTotal } = this.#config.limits;
     this.#take(`test:${origin}`, testPaymentsPerDay, 86_400);
     this.#take("test", testPaymentsTotal, 86_400);
+  }
+
+  countArrival({ origin }: Caller) {
+    this.#take(`arrival:${origin}`, ARRIVALS_PER_HOUR, 3_600);
   }
 
   /** Throws unless this caller may use this address. */

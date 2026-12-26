@@ -56,6 +56,22 @@ export interface Send {
   createdAt: number;
 }
 
+/** USDC on its way from another chain. */
+export interface Arrival {
+  /** The transaction there. */
+  burn: string;
+  state: "open" | "arrived" | "refused";
+  createdAt: number;
+  /** Known once Circle has signed. */
+  address: string | undefined;
+  amount: string | undefined;
+  /** The transaction on Stellar, saved before it is sent, and when it stops being valid. */
+  minted: string | undefined;
+  expiresAt: number | undefined;
+  retryAt: number;
+  attempts: number;
+}
+
 type EventKind = AddressStatus["events"][number]["kind"];
 type Row = Record<string, SQLInputValue>;
 
@@ -87,6 +103,11 @@ const MIGRATIONS = [
    ALTER TABLE loans ADD COLUMN origin TEXT;
    CREATE INDEX loans_by_user ON loans(userId);
    CREATE TABLE invites (email TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;`,
+  `CREATE TABLE arrivals (
+     burn TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT 'open', createdAt INTEGER NOT NULL, address TEXT,
+     amount TEXT, minted TEXT, expiresAt INTEGER, retryAt INTEGER NOT NULL DEFAULT 0,
+     attempts INTEGER NOT NULL DEFAULT 0) STRICT;
+   CREATE INDEX open_arrivals ON arrivals(createdAt) WHERE state = 'open';`,
 ];
 
 const readLoan = (row: Row): Loan => ({
@@ -102,6 +123,14 @@ const readLoan = (row: Row): Loan => ({
 const readSend = (row: Row): Send => ({
   ...(row as unknown as Send),
   position: (row.position as number | null) ?? undefined,
+});
+
+const readArrival = (row: Row): Arrival => ({
+  ...(row as unknown as Arrival),
+  address: (row.address as string | null) ?? undefined,
+  amount: (row.amount as string | null) ?? undefined,
+  minted: (row.minted as string | null) ?? undefined,
+  expiresAt: (row.expiresAt as number | null) ?? undefined,
 });
 
 /** Invitations are kept as hashes, so the database lists nobody's email. */
@@ -294,15 +323,24 @@ export class Store {
   }
 
   change(id: number, values: Partial<Omit<Loan, "id" | "terms">>) {
-    const names = Object.keys(values);
-    const inputs = Object.values(values).map((value) =>
-      typeof value === "boolean" ? Number(value) : (value ?? null),
-    );
-    this.#run(
-      `UPDATE loans SET ${names.map((name) => `${name} = ?`).join(", ")} WHERE id = ?`,
-      ...inputs,
-      id,
-    );
+    this.#update("loans", "id", id, values);
+  }
+
+  addArrival(burn: string, now: number) {
+    this.#run("INSERT INTO arrivals (burn, createdAt) VALUES (?, ?) ON CONFLICT(burn) DO NOTHING", burn, now);
+  }
+  arrival(burn: string): Arrival | undefined {
+    const row = this.#get("SELECT * FROM arrivals WHERE burn = ?", burn);
+    return row && readArrival(row);
+  }
+  openArrivals(): Arrival[] {
+    return this.#all("SELECT * FROM arrivals WHERE state = 'open' ORDER BY createdAt").map(readArrival);
+  }
+  changeArrival(burn: string, values: Partial<Omit<Arrival, "burn">>) {
+    this.#update("arrivals", "burn", burn, values);
+  }
+  forgetArrival(burn: string) {
+    this.#run("DELETE FROM arrivals WHERE burn = ?", burn);
   }
 
   /** Ends a loan. Its permits have no more use, so they are deleted. */
@@ -398,6 +436,14 @@ export class Store {
     return this.#get("PRAGMA integrity_check")?.integrity_check === "ok";
   }
 
+  /** The names come from this program, never from a request. */
+  #update(table: string, key: string, id: SQLInputValue, values: object) {
+    const inputs = Object.values(values).map((value) =>
+      typeof value === "boolean" ? Number(value) : (value ?? null),
+    );
+    const names = Object.keys(values).map((name) => `${name} = ?`);
+    this.#run(`UPDATE ${table} SET ${names.join(", ")} WHERE ${key} = ?`, ...inputs, id);
+  }
   #run(sql: string, ...values: SQLInputValue[]) {
     return this.#db.prepare(sql).run(...values);
   }

@@ -24,7 +24,7 @@ const HELP = `bowrnctl <command>, with the same environment as the service
   retry <loan>         allow the last permits of a loan to be used
   clear <alarm>        remove an alarm that has been dealt with
   refill <usdc>        buy test USDC for the faucet with its own test XLM
-  testnet-keys <dir>   create and fund a sponsor and a faucet on the testnet`;
+  testnet-keys <dir>   create and fund the accounts of a service on the testnet`;
 
 type Command = (config: Config, argument: string) => Promise<void> | void;
 const print = (text: string) => process.stdout.write(`${text}\n`);
@@ -149,13 +149,14 @@ async function createTestnetKeys(folder: string) {
   for (const [name, usdc] of [
     ["sponsor", "5"],
     ["faucet", "250"],
+    ["bridge", undefined],
   ] as const) {
     const key = Keypair.random();
     // Saved before it is funded, and never written over an existing key.
     writeFileSync(join(folder, `${name}.key`), `${key.secret()}\n`, { mode: 0o600, flag: "wx" });
     const address = key.publicKey();
     await horizon.friendbot(address).call();
-    await buyTestUsdc(horizon, key, usdc);
+    if (usdc) await buyTestUsdc(horizon, key, usdc);
     print(`${name} ${address}`);
   }
 }

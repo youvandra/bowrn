@@ -3,6 +3,7 @@ import { BowrnError, type BowrnErrorCode } from "@bowrn/sdk/protocol";
 import { StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import type { Access } from "./access.ts";
+import type { Bridge } from "./bridge.ts";
 import type { Config } from "./config.ts";
 import type { Desk } from "./desk.ts";
 import type { Faucet } from "./faucet.ts";
@@ -15,6 +16,14 @@ const acceptBody = z.object({
   address,
   offerId: z.uuid(),
   signatures: z.array(z.string().max(100)).max(20),
+});
+const arrivalBody = z.object({
+  address,
+  /** The transaction on the other chain. */
+  hash: z
+    .string()
+    .regex(/^0x[0-9a-f]{64}$/i)
+    .toLowerCase(),
 });
 const testPaymentBody = z.object({ address });
 
@@ -45,6 +54,7 @@ interface Parts {
   access: Access;
   desk: Desk;
   faucet: Faucet | undefined;
+  bridge: Bridge | undefined;
   log: Log;
 }
 
@@ -91,6 +101,16 @@ const ROUTES: Record<string, Handler> = {
     desk.requireKnown(address);
     access.countTestPayment(caller);
     return faucet.send(address);
+  },
+  "GET /v1/bridge": async ({ bridge }) => ({ ready: (await bridge?.isReady()) ?? false }),
+  "POST /v1/arrivals": async ({ access, desk, bridge }, { request, body }) => {
+    if (!bridge) throw new BowrnError("not_allowed", { detail: "no transfers from another chain here" });
+    const { address, hash } = parse(arrivalBody, body);
+    const caller = await access.admit(request, address);
+    desk.requireKnown(address);
+    // The page repeats this until the money is there. Only a new transfer counts.
+    if (!bridge.isKnown(hash)) access.countArrival(caller);
+    return bridge.follow(hash, address);
   },
 };
 

@@ -23,6 +23,7 @@ export async function startService(port: number, webOrigin: string) {
     BOWRN_SPONSOR: sponsor,
     BOWRN_SPONSOR_KEY_FILE: join(folder, "sponsor.key"),
     BOWRN_FAUCET_KEY_FILE: join(folder, "faucet.key"),
+    BOWRN_BRIDGE_KEY_FILE: join(folder, "bridge.key"),
     BOWRN_DATABASE: join(folder, "bowrn.db"),
     BOWRN_WEB_ORIGIN: webOrigin,
     BOWRN_MAX_COST: "off",

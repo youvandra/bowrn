@@ -32,6 +32,7 @@ test("50 addresses for an hour, then ten minutes without Horizon", async () => {
     access: new Access(config(), store),
     desk,
     faucet: undefined,
+    bridge: undefined,
     log: () => undefined,
   });
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
