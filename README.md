@@ -44,7 +44,7 @@ The three steps on the Stellar testnet:
 
 The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
 
-**USDC from another chain can be the first deposit.** 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0x89c373095255e581ea9bf50d6610c084d3a771b0e20c13875b1892e984bda16a) through Circle's CCTP and [arrived](https://stellar.expert/explorer/testnet/tx/13d712db02b7f1190d52aafd84ddb5541cf78af6baa34a45eb0f0871164b7030) on a bowrn address that held 0 XLM. 30 seconds after the program began to send, the address was active with 1.6 XLM. [cctp.ts](packages/sdk/e2e/cctp.ts) is the whole program. The wallet has no button for it yet.
+**USDC from another chain can be the first deposit.** In the wallet, choose **Receive** and then **From Base**. We tried it on the live website with a new address that held 0 XLM. 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0xc47136c705d9e52041910bab8ca6c3d619c69ede945570e0720291c1bc897668) through Circle's CCTP and [arrived on Stellar](https://stellar.expert/explorer/testnet/tx/0c76b59ac30c9a91cd372e58e121b927510b001f93ed6dd30235f4c5d546bcee) 9 seconds later. After 10 more seconds the address was active with 1.6 XLM. The service pays the network for the arrival, because the new address cannot. [bridge.ts](apps/api/src/bridge.ts) does this, and [cctp.ts](packages/sdk/e2e/cctp.ts) shows the same in one program without the service.
 
 ## Built on Stellar
 
@@ -108,7 +108,7 @@ npm ci
 npm run demo
 ```
 
-Open `http://localhost:5180/app` and press **Start**. The first run takes about half a minute: it creates two testnet accounts, funds them and starts the service and the website on your computer. Everything it makes is in `data/demo`, which git ignores.
+Open `http://localhost:5180/app` and press **Start**. The first run takes about half a minute: it creates three testnet accounts, funds them and starts the service and the website on your computer. Everything it makes is in `data/demo`, which git ignores.
 
 To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and [apps/web/README.md](apps/web/README.md).
 
@@ -125,16 +125,17 @@ To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and 
 npm run verify
 ```
 
-It runs the linter, the types, 231 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
+It runs the linter, the types, 270 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
 
-| Command                     | What it does                                                                                  |
-| --------------------------- | --------------------------------------------------------------------------------------------- |
-| `npm run test:screens`      | every page in Chrome, at four widths                                                          |
-| `npm run test:testnet`      | the SDK, killed and restarted                                                                 |
-| `npm run test:testnet:api`  | the service, its database lost                                                                |
-| `npm run test:testnet:web`  | the wallet: open, deposit, pay                                                                |
-| `npm run test:testnet:cctp` | USDC from Base Sepolia as the first deposit. It names an address that needs test ETH and USDC |
-| `npm run test:quickstart`   | the quickstart, word for word, from an empty folder                                           |
+| Command                       | What it does                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run test:screens`        | every page in Chrome, at four widths                                                          |
+| `npm run test:testnet`        | the SDK, killed and restarted                                                                 |
+| `npm run test:testnet:api`    | the service, its database lost                                                                |
+| `npm run test:testnet:web`    | the wallet: open, deposit, pay                                                                |
+| `npm run test:testnet:cctp`   | USDC from Base Sepolia as the first deposit. It names an address that needs test ETH and USDC |
+| `npm run test:testnet:bridge` | the same through the wallet and the service                                                   |
+| `npm run test:quickstart`     | the quickstart, word for word, from an empty folder                                           |
 
 Before you commit, turn on the check that refuses keys, environment files and databases:
 
@@ -148,6 +149,7 @@ git config core.hooksPath .githooks
 - The live service has no backup and no alarms, because it holds test money only. The code for both is written and tested.
 - Addresses open one at a time, about six seconds each. Whoever comes at the same moment waits in line.
 - No withdrawal from a real exchange has been tried.
+- USDC from another chain works from Base Sepolia only. Our test signed with a stand-in for MetaMask.
 - Nothing has run on mainnet. The service refuses to start there without sign-in, encrypted backups and a monitor.
 
 ## Licence
