@@ -18,8 +18,8 @@ import {
 import { explain, fieldOf } from "../../wallet/explain.ts";
 import { FailureNotice } from "../../wallet/FailureNotice.tsx";
 import { showFailure } from "../../wallet/failure.ts";
-import type { Transfer } from "../../wallet/history.ts";
 import { resume, type SavedPayment, savedPayment, send } from "../../wallet/payment.ts";
+import type { Transfer } from "../../wallet/transfers.ts";
 import { useBowrn, useHistory } from "../../wallet/wallet.ts";
 import { type Outcome, ResultScreen } from "../screens/Result.tsx";
 import { type Receiver, ReviewScreen, SendScreen } from "../screens/Send.tsx";

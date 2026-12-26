@@ -1,7 +1,7 @@
 import type { AddressStatus } from "@bowrn/sdk";
 import { ArrowDownLeft, ArrowUpRight, CloudOff, Lock, LockOpen, type LucideIcon, Pause } from "lucide-react";
 import { Notice } from "../../ui/Notice.tsx";
-import type { Transfer } from "../../wallet/history.ts";
+import type { Transfer } from "../../wallet/transfers.ts";
 import { dayAndTime, readable, shortAddress } from "../text.ts";
 
 type Event = AddressStatus["events"][number];
