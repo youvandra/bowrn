@@ -44,7 +44,7 @@ The three steps on the Stellar testnet:
 
 The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
 
-**USDC from another chain can be the first deposit.** In the wallet, choose **Receive** and then **From Base**. We tried it on the live website with a new address that held 0 XLM. 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0xc47136c705d9e52041910bab8ca6c3d619c69ede945570e0720291c1bc897668) through Circle's CCTP and [arrived on Stellar](https://stellar.expert/explorer/testnet/tx/0c76b59ac30c9a91cd372e58e121b927510b001f93ed6dd30235f4c5d546bcee) 9 seconds later. After 10 more seconds the address was active with 1.6 XLM. The service pays the network for the arrival, because the new address cannot. [bridge.ts](apps/api/src/bridge.ts) does this, and [cctp.ts](packages/sdk/e2e/cctp.ts) shows the same in one program without the service.
+**USDC from another chain can be the first deposit.** In the wallet, choose **Receive** and then **From Base**. We tried it on the live website with a new address that held 0 XLM. 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0xc47136c705d9e52041910bab8ca6c3d619c69ede945570e0720291c1bc897668) through Circle's CCTP and [arrived on Stellar](https://stellar.expert/explorer/testnet/tx/0c76b59ac30c9a91cd372e58e121b927510b001f93ed6dd30235f4c5d546bcee) 9 seconds later. After 10 more seconds the address was active with 1.6 XLM. A program signed that transfer. We then made one by hand with OKX Wallet, to an address that was already active: 2 USDC [left](https://sepolia.basescan.org/tx/0x28f65d9ec91b14fb9c89634c73ad8797f9d3b31cc7ec38d96772ca28111708cb) and [arrived](https://stellar.expert/explorer/testnet/tx/5f2133f54f738615095f59aa385888b5964c2ed5ef761cbf0a23363348ad7dc1) 12 seconds later. The service pays the network for the arrival, because a new address cannot. [bridge.ts](apps/api/src/bridge.ts) does this, and [cctp.ts](packages/sdk/e2e/cctp.ts) shows the same in one program without the service.
 
 ## Built on Stellar
 
@@ -149,7 +149,7 @@ git config core.hooksPath .githooks
 - The live service has no backup and no alarms, because it holds test money only. The code for both is written and tested.
 - Addresses open one at a time, about six seconds each. Whoever comes at the same moment waits in line.
 - No withdrawal from a real exchange has been tried.
-- USDC from another chain works from Base Sepolia only. Our test signed with a stand-in for MetaMask.
+- USDC from another chain works from Base Sepolia only. We tried it with OKX Wallet. MetaMask and other wallets are untested.
 - Nothing has run on mainnet. The service refuses to start there without sign-in, encrypted backups and a monitor.
 
 ## Licence
