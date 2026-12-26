@@ -38,8 +38,8 @@ The three steps on the Stellar testnet:
 
 | Step              | Transaction                                                                                                                        |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| The Opening       | [`5881d002…d50ef41d`](https://stellar.expert/explorer/testnet/tx/5881d002374c2926a7d0261946fcbb330a8433699e3157ae07956f10d50ef41d) |
-| The First Deposit | [`d447e560…99adcdc1`](https://stellar.expert/explorer/testnet/tx/d447e56029bca3ab5a9d19868b234a1b26a6e1808fdab0e7cde3642c99adcdc1) |
+| The Opening       | [`35d0d0e3…295f6907`](https://stellar.expert/explorer/testnet/tx/35d0d0e3abd9237f4ba24f0760dcfb826e6ba49d78a5fb054e1390f4295f6907) |
+| The First Deposit | [`b8292899…cd966fea`](https://stellar.expert/explorer/testnet/tx/b8292899e396334b018367604f897c64859caad8e7c7d8f12cc52782cd966fea) |
 | The Return        | [`a59786e0…a3aae562`](https://stellar.expert/explorer/testnet/tx/a59786e00b03b40c78059e17ffd8ab2e83c7b8b74c08bd66377cddb2a3aae562) |
 
 The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
