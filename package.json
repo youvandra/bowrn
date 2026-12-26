@@ -1,6 +1,7 @@
 {
   "name": "bowrn",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -15,6 +16,7 @@
     "check:unused": "knip",
     "check:copies": "jscpd packages apps",
     "lint": "biome check --error-on-warnings .",
+    "demo": "node scripts/demo.mjs",
     "format": "biome check --write .",
     "release": "node scripts/release.mjs",
     "test": "vitest run",
@@ -30,6 +32,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
+    "@stellar/stellar-sdk": "^17.5.0",
     "@types/node": "^26.6.12",
     "jscpd": "^5.4.4",
     "knip": "^6.58.0",
