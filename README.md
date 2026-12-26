@@ -14,8 +14,8 @@ Stellar already has sponsored reserves. What it lacks is a way to get them back 
 
 ## Who it is for
 
-- **People who move USDC from an exchange to their own Stellar address.** Today they buy XLM first. MetaMask's own guide asks for [1 XLM for the address and 0.5 XLM for USDC](https://support.metamask.io/configure/networks/stellar/) before a new address can receive it.
-- **Wallets and payout apps** that cover the reserve of their users today. 1,000 users lock 1,500 XLM, also those who never come back. bowrn returns it without asking them for anything.
+- **Wallets and payout apps** that pay people in USDC. Drips Wave, which rewards open-source contributors on Stellar, has to ask them to [hold XLM and turn on USDC first](https://docs.drips.network/wave/withdrawing-rewards/). An app that covers the reserve locks 1,500 XLM for 1,000 users, also for those who never come back. bowrn returns it without asking them for anything.
+- **People who move USDC from an exchange to their own Stellar address.** Today they buy XLM first. MetaMask made Stellar a default network this year, and its guide asks for [1 XLM for the address and 0.5 XLM for USDC](https://support.metamask.io/configure/networks/stellar/) before a new address can receive it.
 - **Programs and agents** that need an address of their own to receive and pay USDC. The SDK opens one in a single call.
 
 ## How it works
