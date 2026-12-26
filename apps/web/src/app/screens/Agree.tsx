@@ -2,14 +2,14 @@ import type { Terms } from "@bowrn/sdk";
 import { Alert } from "../../ui/Alert.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Facts } from "../../ui/Facts.tsx";
-import { Page } from "../Shell.tsx";
+import { Page } from "../Frame.tsx";
 import { dayAndTime, readable, xlmOf } from "../text.ts";
 
 interface AgreeProps {
   terms: Terms;
   now: Date;
   isRestoring: boolean;
-  back: string;
+  back: string | undefined;
   error?: string | undefined;
   onAgree: () => void;
 }
@@ -18,11 +18,7 @@ export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: A
   const after = (seconds: number) => dayAndTime(new Date(now.getTime() + seconds * 1000).toISOString());
   return (
     <Page
-      title={
-        isRestoring
-          ? "Your address gets a fresh start."
-          : "Your address opens now. The first deposit pays for it."
-      }
+      title={isRestoring ? "Restore your address" : "Open your address"}
       back={back}
       foot={
         <>
@@ -32,6 +28,7 @@ export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: A
         </>
       }
     >
+      <p className="mb-6 text-ink-2">It accepts USDC right away. The first deposit pays for it.</p>
       <Facts
         items={[
           ["You pay today", "Nothing"],
@@ -41,7 +38,7 @@ export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: A
           ["Closes if unused", after(terms.idleSeconds + terms.graceSeconds)],
         ]}
       />
-      <p className="mt-4 text-ink-2">
+      <p className="mt-4 text-note text-ink-2">
         Of the XLM, 1.5 stays locked as reserve. If the address closes unused, you owe nothing, and up to{" "}
         {readable(terms.maxLeftUsdc)} USDC and {xlmOf(terms.maxLeftXlm)} left inside go to bowrn. You can open
         it again.

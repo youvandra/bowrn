@@ -25,7 +25,7 @@ const SCREENS: Record<string, Screen> = {
   landing: { path: "/", shows: "born open" },
   help: { path: "/help", shows: "My deposit has not arrived" },
   "not-found": { path: "/nothing", shows: "Nothing lives" },
-  signin: { path: "/app", isSignedOut: true, shows: "Try it with test money." },
+  signin: { path: "/app", isSignedOut: true, shows: "Try it with test money" },
   "signin-full": { path: "/app", isSignedOut: true, world: { openings: "full" }, shows: "Every place" },
   agree: { path: "/app", world: { status: null }, shows: "Closes if unused" },
   "agree-refused": {
@@ -53,6 +53,7 @@ const SCREENS: Record<string, Screen> = {
   sent: { path: "/app/send", shows: "8.00 USDC sent", act: pay },
   activity: { path: "/app/activity", shows: "Received" },
   settings: { path: "/app/settings", shows: "Stellar testnet" },
+  "app-help": { path: "/app/settings/help", shows: "My deposit has not arrived" },
   key: { path: "/app/settings/key", shows: "Show My Key" },
 };
 
@@ -65,7 +66,7 @@ for (const [name, { path, world, isSignedOut = false, shows, act }] of Object.en
     await act?.(page);
     await expect(page.getByText(shows).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.locator("h1").first()).toBeVisible();
-    for (const picture of await page.locator("img").all()) await picture.scrollIntoViewIfNeeded();
+    for (const picture of await page.locator("img:visible").all()) await picture.scrollIntoViewIfNeeded();
     await page.evaluate(() => document.fonts.ready.then(() => scrollTo(0, 0)));
 
     const folder = process.env.SHOTS;

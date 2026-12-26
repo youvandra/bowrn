@@ -33,7 +33,7 @@ export function AgreePage({ status }: { status: Status }) {
     },
     onSuccess: (opened) => {
       client.setQueryData(statusKey(opened.address), opened);
-      navigate("/app/receive", { replace: true });
+      navigate("/app", { replace: true });
     },
     onError: (error) => {
       if (error instanceof BowrnError && error.code === "terms_changed") void terms.refetch();
@@ -51,7 +51,7 @@ export function AgreePage({ status }: { status: Status }) {
         terms={terms.data}
         now={new Date()}
         isRestoring={isRestoring}
-        back={status ? "/app" : "/"}
+        back={status ? "/app" : undefined}
         error={opening.error ? explain(opening.error) : undefined}
         onAgree={() => opening.mutate(terms.data)}
       />

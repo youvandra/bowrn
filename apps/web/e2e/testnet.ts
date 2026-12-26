@@ -73,7 +73,7 @@ try {
   await page.goto(`http://localhost:${WEB_PORT}/app`);
   await press("Start");
   await press("Agree and Open");
-  await title("Receive USDC");
+  await page.getByText("waiting for its first deposit").waitFor();
   const secret = await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"));
   const address = Keypair.fromSecret(secret ?? "").publicKey();
   const horizon = new Horizon.Server(TESTNET.horizon);
@@ -81,7 +81,6 @@ try {
   assert.equal(fresh.balances.find(({ asset_type }) => asset_type === "native")?.balance, "0.0000000");
   pass("an address opens with no XLM on it", address);
 
-  await page.getByRole("link", { name: "Back" }).click();
   await press("Send Test USDC");
   await page.getByText("4.75").first().waitFor();
   await page.getByRole("link", { name: "Send", exact: true }).waitFor();
@@ -99,7 +98,7 @@ try {
   assert.equal(payment?.memo, "order 42");
   pass("a payment with a memo arrives", payment?.hash ?? "");
 
-  await page.getByRole("link", { name: "Go Home" }).click();
+  await page.getByRole("link", { name: "Done" }).click();
   await page.getByText("2.75").first().waitFor();
   await page.getByText("−2.00 USDC").waitFor();
   pass("the wallet shows what Stellar recorded", "2.75 left, payment listed");

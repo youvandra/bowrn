@@ -1,19 +1,7 @@
-import { type ReactNode, useState } from "react";
-import { Box } from "../../ui/Box.tsx";
+import { useState } from "react";
 import { Button } from "../../ui/Button.tsx";
 import { Field } from "../../ui/Field.tsx";
-import { Logo } from "../../ui/Logo.tsx";
-
-const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
-  <>
-    <Box state="waiting" className="aspect-[5/3] w-full md:rounded-card" />
-    <div className="grid gap-5 px-5 pt-6 pb-6">
-      <Logo />
-      <h1 className="text-title">{title}</h1>
-      {children}
-    </div>
-  </>
-);
+import { Page } from "../Frame.tsx";
 
 /** A form with one field and one button. */
 interface AskProps {
@@ -76,7 +64,7 @@ export const EmailSignInScreen = ({
   onRestart,
 }: EmailProps) =>
   sentTo ? (
-    <Frame title="Enter the code from your email.">
+    <Page title="Enter your code">
       <Ask
         key="code"
         label="Code"
@@ -86,7 +74,7 @@ export const EmailSignInScreen = ({
         {...{ error, isBusy }}
         onSubmit={onCode}
       />
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         <Button look="quiet" disabled={isBusy} onClick={() => onEmail(sentTo)}>
           Send Another
         </Button>
@@ -94,12 +82,12 @@ export const EmailSignInScreen = ({
           Change Email
         </Button>
       </div>
-    </Frame>
+    </Page>
   ) : (
-    <Frame title="Your address starts with your email.">
-      {notice && <p className="text-ink-2">{notice}</p>}
+    <Page title="Sign in with your email">
+      {notice && <p className="mb-6 text-ink-2">{notice}</p>}
       <Ask key="email" label="Email" action="Send Code" {...{ error, isBusy }} onSubmit={onEmail} />
-    </Frame>
+    </Page>
   );
 
 export const DeviceSignInScreen = ({
@@ -109,11 +97,13 @@ export const DeviceSignInScreen = ({
   notice?: string | undefined;
   onStart: () => void;
 }) => (
-  <Frame title="Try it with test money.">
-    <p className="text-ink-2">
+  <Page title="Try it with test money">
+    <p className="mb-6 text-ink-2">
       {notice ??
         "This makes a key in this browser, for the Stellar testnet only. Clearing the browser deletes it."}
     </p>
-    <Button onClick={onStart}>Start</Button>
-  </Frame>
+    <div className="grid">
+      <Button onClick={onStart}>Start</Button>
+    </div>
+  </Page>
 );

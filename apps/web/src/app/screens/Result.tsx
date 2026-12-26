@@ -1,7 +1,9 @@
+import { ArrowUpRight, Check, CircleHelp, LoaderCircle, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Alert } from "../../ui/Alert.tsx";
 import { Button, ButtonLink } from "../../ui/Button.tsx";
 import { Facts } from "../../ui/Facts.tsx";
-import { Page } from "../Shell.tsx";
+import { Page } from "../Frame.tsx";
 import { readable, shortAddress } from "../text.ts";
 
 export type Outcome = "sending" | "confirmed" | "failed" | "unknown";
@@ -22,6 +24,13 @@ const TEXTS: Record<Outcome, { title: (amount: string) => string; text: string }
   },
 };
 
+const MARKS: Record<Outcome, ReactNode> = {
+  sending: <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />,
+  confirmed: <Check className="text-green" aria-hidden />,
+  failed: <X className="text-danger" aria-hidden />,
+  unknown: <CircleHelp aria-hidden />,
+};
+
 interface ResultProps {
   outcome: Outcome;
   amount: string;
@@ -36,13 +45,20 @@ export function ResultScreen({ outcome, amount, to, hash, explorer, error, onChe
   const { title, text } = TEXTS[outcome];
   return (
     <Page
-      title={title(`${readable(amount)} USDC`)}
+      title={
+        <span className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-sunken">
+            {MARKS[outcome]}
+          </span>
+          {title(`${readable(amount)} USDC`)}
+        </span>
+      }
       foot={
         <>
           <Alert>{error}</Alert>
           {outcome === "unknown" && <Button onClick={onCheck}>Check Again</Button>}
           <ButtonLink to="/app" look={outcome === "unknown" || outcome === "sending" ? "quiet" : "solid"}>
-            Go Home
+            Done
           </ButtonLink>
         </>
       }
@@ -64,8 +80,13 @@ export function ResultScreen({ outcome, amount, to, hash, explorer, error, onChe
             <a
               key="hash"
               href={explorer + hash}
-              className="font-mono underline underline-offset-4"
-            >{`${hash.slice(0, 8)}…${hash.slice(-4)}`}</a>,
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono underline underline-offset-4"
+            >
+              {`${hash.slice(0, 8)}…${hash.slice(-4)}`}
+              <ArrowUpRight className="size-4" aria-label="opens a new tab" />
+            </a>,
           ],
         ]}
       />

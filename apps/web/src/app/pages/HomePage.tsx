@@ -3,6 +3,7 @@ import { fromUnits, toUnits } from "@bowrn/sdk/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Alert } from "../../ui/Alert.tsx";
 import { Button, ButtonLink } from "../../ui/Button.tsx";
+import { Panel } from "../../ui/Panel.tsx";
 import { config } from "../../wallet/config.ts";
 import { explain } from "../../wallet/explain.ts";
 import { savedPayment } from "../../wallet/payment.ts";
@@ -34,12 +35,12 @@ function Unanswered({ address }: { address: string }) {
   const saved = savedPayment(address);
   if (!saved) return null;
   return (
-    <div className="mb-6 grid gap-3 rounded-control bg-sunken p-4">
+    <Panel className="mb-6 grid gap-3">
       <p>Your payment of {readable(saved.amount)} USDC has no answer yet.</p>
       <ButtonLink to="/app/send/result" size="small">
         Check It
       </ButtonLink>
-    </div>
+    </Panel>
   );
 }
 
@@ -51,7 +52,7 @@ function TestMoney({ address }: { address: string }) {
     onSuccess: () => client.invalidateQueries({ queryKey: statusKey(address) }),
   });
   return (
-    <div className="mt-6 grid gap-3 rounded-control bg-sunken p-4">
+    <Panel className="mt-6 grid gap-3">
       <p>
         {payment.isSuccess
           ? "Sent. It arrives in a few seconds."
@@ -63,6 +64,6 @@ function TestMoney({ address }: { address: string }) {
           {payment.isPending ? "Sending…" : "Send Test USDC"}
         </Button>
       )}
-    </div>
+    </Panel>
   );
 }

@@ -1,13 +1,8 @@
-import { ButtonLink } from "../../ui/Button.tsx";
-import { Page } from "../Shell.tsx";
+import { Page } from "../Frame.tsx";
 import { EXCHANGE_STEPS } from "./exchangeSteps.ts";
 
 export const ExchangeScreen = () => (
-  <Page
-    title="Deposit from an Exchange"
-    back="/app"
-    foot={<ButtonLink to="/app/receive">Show My Address</ButtonLink>}
-  >
+  <Page title="Deposit from an exchange" back="/app/receive">
     <ol className="border-line border-b">
       {EXCHANGE_STEPS.map(({ title, text }, index) => (
         <li key={title} className="grid grid-cols-[2rem_1fr] border-line border-t py-3.5">

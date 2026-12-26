@@ -24,6 +24,8 @@ npm run dev -w apps/web
 | `src/app`     | `pages` read data and decide; `screens` only draw what they are given   |
 | `src/landing` | the website, which loads without the wallet                             |
 
+`src/app/Frame.tsx` is the only layout: the letterbox shows the state of the address beside every page, and every page starts at the same place. A page is a `Page` with a title, its content, and one main button.
+
 ## Test it
 
 ```bash

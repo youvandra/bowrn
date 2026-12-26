@@ -131,7 +131,7 @@ export const Exchange = () => (
 const Screen = ({ children }: { children: ReactNode }) => (
   <div
     inert
-    className="mx-auto h-[43rem] w-full max-w-[24.5rem] self-center overflow-hidden rounded-card border border-line bg-surface shadow-plate"
+    className="mx-auto h-[43rem] w-full max-w-[24.5rem] self-center overflow-hidden rounded-card border border-line bg-surface px-5 shadow-plate"
   >
     {children}
   </div>

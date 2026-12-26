@@ -10,7 +10,7 @@ export const xlmOf = (amount: string) => `${readable(amount, 0)}\u00a0XLM`;
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
-export const dayOf = (iso: string) => day.format(new Date(iso));
+export const dayOf = (iso: string) => day.format(new Date(iso)).replace(" ", "\u00a0");
 export const timeOf = (iso: string) => time.format(new Date(iso));
 export const dayAndTime = (iso: string) => `${dayOf(iso)}, ${timeOf(iso)}`;
 

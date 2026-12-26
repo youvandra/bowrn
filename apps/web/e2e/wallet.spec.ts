@@ -78,7 +78,7 @@ test("signing out warns before it deletes the only key", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("only copy of your key");
   expect(await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"))).not.toBeNull();
   await page.getByRole("button", { name: "Delete Key and Sign Out" }).click();
-  await expect(page.getByRole("heading", { name: "Try it with test money." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Try it with test money" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"))).toBeNull();
 });
 

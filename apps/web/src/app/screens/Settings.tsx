@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { FullAddress } from "../../ui/Address.tsx";
 import { Alert } from "../../ui/Alert.tsx";
-import { Button, ButtonLink } from "../../ui/Button.tsx";
+import { Button } from "../../ui/Button.tsx";
 import { Facts } from "../../ui/Facts.tsx";
-import { Page } from "../Shell.tsx";
+import { Panel } from "../../ui/Panel.tsx";
+import { RowButton, RowLink, Rows } from "../../ui/Row.tsx";
+import { Page } from "../Frame.tsx";
 
 interface SettingsProps {
   address: string;
@@ -23,39 +25,37 @@ export function SettingsScreen({
   onSignOut,
 }: SettingsProps) {
   const [isWarned, setWarned] = useState(false);
-  const mustWarn = signOutWarning !== undefined && !isWarned;
   return (
-    <Page
-      title="Settings"
-      foot={
-        <>
-          <Alert>{isWarned ? signOutWarning : undefined}</Alert>
-          <Button look="quiet" onClick={mustWarn ? () => setWarned(true) : onSignOut}>
-            {isWarned ? "Delete Key and Sign Out" : "Sign Out"}
-          </Button>
-        </>
-      }
-    >
+    <Page title="Settings">
       <Facts
         items={[
           ["Signed in as", name],
           ["Network", network],
         ]}
       />
-      <h2 className="mt-6 mb-2 font-medium">Your address</h2>
-      <div className="mb-6 rounded-control bg-sunken p-4">
+      <Panel className="mt-3 mb-6">
+        <h2 className="mb-1 text-note text-ink-2">Your address</h2>
         <FullAddress address={address} />
-      </div>
-      <div className="grid gap-2.5">
-        {canExportKey && (
-          <ButtonLink to="/app/settings/key" look="quiet">
-            Export Key
-          </ButtonLink>
-        )}
-        <ButtonLink to="/help" look="quiet">
-          Help
-        </ButtonLink>
-      </div>
+      </Panel>
+      {isWarned ? (
+        <Panel className="grid gap-4">
+          <Alert>{signOutWarning}</Alert>
+          <div className="grid gap-2.5">
+            <Button look="danger" onClick={onSignOut}>
+              Delete Key and Sign Out
+            </Button>
+            <Button look="quiet" onClick={() => setWarned(false)}>
+              Keep My Key
+            </Button>
+          </div>
+        </Panel>
+      ) : (
+        <Rows>
+          {canExportKey && <RowLink to="key">Export Key</RowLink>}
+          <RowLink to="help">Help</RowLink>
+          <RowButton onClick={signOutWarning ? () => setWarned(true) : onSignOut}>Sign Out</RowButton>
+        </Rows>
+      )}
     </Page>
   );
 }
@@ -88,9 +88,9 @@ export const KeyScreen = ({ secret, isBusy, error, onExport }: KeyProps) => (
       <p>Whoever sees it can take everything. bowrn never asks for it, and nobody from bowrn ever will.</p>
     </div>
     {secret && (
-      <div className="mt-6 rounded-control bg-sunken p-4">
+      <Panel className="mt-6">
         <p className="break-all font-mono leading-7">{secret}</p>
-      </div>
+      </Panel>
     )}
   </Page>
 );

@@ -5,8 +5,9 @@ import { Alert } from "../../ui/Alert.tsx";
 import { Button } from "../../ui/Button.tsx";
 import { Facts } from "../../ui/Facts.tsx";
 import { Choice, Field } from "../../ui/Field.tsx";
+import { Panel } from "../../ui/Panel.tsx";
 import type { Draft } from "../../wallet/payment.ts";
-import { Page } from "../Shell.tsx";
+import { Page } from "../Frame.tsx";
 import { readable } from "../text.ts";
 
 export type SendErrors = Partial<Record<"to" | "amount" | "memo" | "all", string>>;
@@ -70,23 +71,28 @@ export function SendScreen({ available, draft: initial, errors, isBusy, onReview
             value={draft.amount}
             error={errors.amount}
             onChange={({ target }) => change({ amount: target.value })}
+            beside={
+              <Button look="quiet" onClick={() => change({ amount: readable(available) })}>
+                Use All
+              </Button>
+            }
           />
-          <div className="grid grid-cols-[1fr_6.5rem] items-start gap-2.5">
-            <Field
-              label="Memo"
-              hint="Only if the receiver gave you one. Exchanges usually do."
-              autoComplete="off"
-              value={draft.memo}
-              error={errors.memo}
-              onChange={({ target }) => change({ memo: target.value })}
-            />
-            <Choice
-              label="Memo type"
-              options={MEMO_TYPES}
-              value={draft.memoType}
-              onChange={({ target }) => change({ memoType: target.value as Draft["memoType"] })}
-            />
-          </div>
+          <Field
+            label="Memo"
+            hint="Only if the receiver gave you one. Exchanges usually do."
+            autoComplete="off"
+            value={draft.memo}
+            error={errors.memo}
+            onChange={({ target }) => change({ memo: target.value })}
+            beside={
+              <Choice
+                label="Memo type"
+                options={MEMO_TYPES}
+                value={draft.memoType}
+                onChange={({ target }) => change({ memoType: target.value as Draft["memoType"] })}
+              />
+            }
+          />
         </div>
       </Page>
     </form>
@@ -113,7 +119,7 @@ export function ReviewScreen({ request, left, receiver, isBusy, error, onSend }:
   const amount = `${readable(request.amount)} USDC`;
   return (
     <Page
-      title={`Send ${amount}?`}
+      title="Check your payment"
       back="/app/send"
       foot={
         <>
@@ -124,20 +130,23 @@ export function ReviewScreen({ request, left, receiver, isBusy, error, onSend }:
         </>
       }
     >
-      <div className="mb-5 rounded-control bg-sunken p-4">
+      <Panel className="mb-6">
         <h2 className={`mb-1 text-note ${receiver === "lookalike" ? "text-danger" : "text-ink-2"}`}>
           {RECEIVERS[receiver]}
         </h2>
         <FullAddress address={request.to} />
-      </div>
+      </Panel>
       <Facts
         items={[
+          ["Amount", amount],
           ["Memo", request.memo?.value ?? "None"],
           ["Network cost", "Under 0.01 XLM"],
           ["Left in your address", `${readable(left)} USDC`],
         ]}
       />
-      <p className="mt-4 text-ink-2">Payments on Stellar are final. Nobody can take this one back.</p>
+      <p className="mt-4 text-note text-ink-2">
+        Payments on Stellar are final. Nobody can take this one back.
+      </p>
     </Page>
   );
 }

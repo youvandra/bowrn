@@ -4,15 +4,16 @@ import { QueryClient, QueryClientProvider, useIsMutating } from "@tanstack/react
 import { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { SessionProvider } from "../session/SessionProvider.tsx";
-import { useSession } from "../session/session.ts";
+import { useSession, useSignedIn } from "../session/session.ts";
+import { Answers } from "../ui/Answers.tsx";
 import { config } from "../wallet/config.ts";
 import { useHistory, useStatus } from "../wallet/wallet.ts";
+import { Frame, Page } from "./Frame.tsx";
 import { AgreePage, OPENING } from "./pages/AgreePage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
 import { SendPages } from "./pages/SendPages.tsx";
 import { KeyPage, SettingsPage } from "./pages/SettingsPages.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
-import { Focused, Page, Shell } from "./Shell.tsx";
 import { ActivityList } from "./screens/Activity.tsx";
 import { ExchangeScreen } from "./screens/Exchange.tsx";
 import { ReceiveScreen } from "./screens/Receive.tsx";
@@ -30,7 +31,7 @@ const client = new QueryClient({
 
 export const AppRoutes = () => (
   <QueryClientProvider client={client}>
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Starting />}>
       <SessionProvider>
         <Pages />
       </SessionProvider>
@@ -38,48 +39,66 @@ export const AppRoutes = () => (
   </QueryClientProvider>
 );
 
+const Starting = () => (
+  <Frame box={undefined}>
+    <Loading />
+  </Frame>
+);
+
 function Pages() {
   const session = useSession();
-  useTitleFocus();
-  if (session.phase === "loading") return <Loading />;
+  usePageStart();
+  if (session.phase === "loading") return <Starting />;
   if (session.phase === "in") return <Wallet />;
   return (
-    <Routes>
-      <Route
-        path="signin"
-        element={
-          <Focused>
-            <SignInPage signIn={session.signIn} />
-          </Focused>
-        }
-      />
-      <Route path="*" element={<Navigate to="/app/signin" replace />} />
-    </Routes>
+    <Frame box="closed" hasBoxOnPhone>
+      <Routes>
+        <Route path="signin" element={<SignInPage signIn={session.signIn} />} />
+        <Route path="*" element={<Navigate to="/app/signin" replace />} />
+      </Routes>
+    </Frame>
   );
 }
 
 function Wallet() {
   const { data, isError, error, dataUpdatedAt, refetch } = useStatus();
   const isOpening = useIsMutating({ mutationKey: OPENING }) > 0;
+  const { pathname } = useLocation();
   // While an address opens for the first time, its key is new and the service may not know it yet.
-  if (data === undefined && !isOpening)
-    return isError ? <Trouble error={error} onRetry={refetch} /> : <Loading />;
+  if (data === undefined && !isOpening) {
+    return (
+      <Frame box={undefined}>{isError ? <Trouble error={error} onRetry={refetch} /> : <Loading />}</Frame>
+    );
+  }
   return (
-    <>
-      {data && <StaleBanner isFailing={isError} readAt={dataUpdatedAt} />}
+    <Frame
+      box={data?.state ?? "closed"}
+      address={data?.address}
+      hasBoxOnPhone={isOpening || pathname === "/app"}
+      aside={<OtherSignIn />}
+      banner={data && <StaleBanner isFailing={isError} readAt={dataUpdatedAt} />}
+    >
       <Routes>
         {/* One place for every state, so the page that opens an address stays while the state changes. */}
-        <Route
-          path="agree"
-          element={
-            <Focused>
-              <AgreePage status={data ?? null} />
-            </Focused>
-          }
-        />
+        <Route path="agree" element={<AgreePage status={data ?? null} />} />
         <Route path="*" element={data ? <Opened status={data} /> : <Navigate to="/app/agree" replace />} />
       </Routes>
-    </>
+    </Frame>
+  );
+}
+
+/** For someone who signed in with the wrong email, before there is a wallet with settings. */
+function OtherSignIn() {
+  const { signOut, signOutWarning } = useSignedIn();
+  if (signOutWarning) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void signOut().then(() => client.clear())}
+      className="-mr-3 min-h-11 px-3 text-note text-ink-2 hover:text-ink"
+    >
+      Sign Out
+    </button>
   );
 }
 
@@ -87,37 +106,23 @@ function Opened({ status }: { status: AddressStatus }) {
   const { address, state } = status;
   const canReceive = state === "waiting" || state === "active";
   const home = <Navigate to="/app" replace />;
-  const focused = (page: React.ReactNode) => <Focused>{page}</Focused>;
   return (
     <Routes>
+      <Route index element={<HomePage status={status} />} />
+      <Route path="receive" element={canReceive ? <ReceiveScreen address={address} /> : home} />
+      <Route path="receive/exchange" element={canReceive ? <ExchangeScreen /> : home} />
+      <Route path="send/*" element={state === "active" ? <SendPages status={status} /> : home} />
+      <Route path="activity" element={<ActivityPage status={status} />} />
+      <Route path="settings" element={<SettingsPage address={address} />} />
+      <Route path="settings/key" element={<KeyPage />} />
       <Route
-        index
+        path="settings/help"
         element={
-          <Shell isWide>
-            <HomePage status={status} />
-          </Shell>
+          <Page title="Help" back="/app/settings">
+            <Answers />
+          </Page>
         }
       />
-      <Route path="receive" element={canReceive ? focused(<ReceiveScreen address={address} />) : home} />
-      <Route path="receive/exchange" element={focused(<ExchangeScreen />)} />
-      <Route path="send/*" element={state === "active" ? focused(<SendPages status={status} />) : home} />
-      <Route
-        path="activity"
-        element={
-          <Shell>
-            <ActivityPage status={status} />
-          </Shell>
-        }
-      />
-      <Route
-        path="settings"
-        element={
-          <Shell>
-            <SettingsPage address={address} />
-          </Shell>
-        }
-      />
-      <Route path="settings/key" element={focused(<KeyPage />)} />
       <Route path="*" element={home} />
     </Routes>
   );
@@ -154,15 +159,16 @@ function watchConnection(onChange: () => void) {
   };
 }
 
-/** After a move to another page, the keyboard and the screen reader start at its title. */
-function useTitleFocus() {
+/** Another page starts at its top, and the keyboard and the screen reader start at its title. */
+function usePageStart() {
   const { pathname } = useLocation();
   const shown = useRef(pathname);
   useEffect(() => {
     if (shown.current === pathname) return;
     shown.current = pathname;
+    scrollTo(0, 0);
     const title = document.querySelector("h1");
     title?.setAttribute("tabindex", "-1");
-    title?.focus();
+    title?.focus({ preventScroll: true });
   }, [pathname]);
 }

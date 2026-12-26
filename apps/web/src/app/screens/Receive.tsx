@@ -1,38 +1,31 @@
-import { useState } from "react";
 import { renderSVG } from "uqr";
 import { FullAddress } from "../../ui/Address.tsx";
 import { Button } from "../../ui/Button.tsx";
-import { Page } from "../Shell.tsx";
+import { useCopy } from "../../ui/copy.ts";
+import { Panel } from "../../ui/Panel.tsx";
+import { RowLink, Rows } from "../../ui/Row.tsx";
+import { Page } from "../Frame.tsx";
 
 const qrOf = (text: string) =>
   `data:image/svg+xml,${encodeURIComponent(renderSVG(text, { border: 0, blackColor: "#10291f", whiteColor: "transparent" }))}`;
 
 export function ReceiveScreen({ address }: { address: string }) {
-  const [copied, setCopied] = useState<"no" | "yes" | "failed">("no");
-  const copy = () =>
-    navigator.clipboard.writeText(address).then(
-      () => setCopied("yes"),
-      () => setCopied("failed"),
-    );
+  const { result, copy } = useCopy(address);
   return (
-    <Page
-      title="Receive USDC"
-      back="/app"
-      foot={
-        <>
-          <Button onClick={copy}>{copied === "yes" ? "Address Copied" : "Copy Address"}</Button>
-          <p role="status" className="min-h-5 text-center text-note text-ink-2">
-            {copied === "yes" && "Compare every group after you paste it."}
-            {copied === "failed" && "Copying is blocked here. Select the address above."}
-          </p>
-        </>
-      }
-    >
-      <img src={qrOf(address)} alt="QR code of the address" className="mx-auto mb-7 w-52" />
-      <div className="rounded-control bg-sunken p-4">
+    <Page title="Receive USDC" back="/app">
+      <p className="mb-6 text-ink-2">Accepts USDC on the Stellar network. No memo needed.</p>
+      <Panel className="grid gap-5">
+        <img src={qrOf(address)} alt="QR code of the address" className="mx-auto mt-2 w-48" />
         <FullAddress address={address} />
-      </div>
-      <p className="mt-4 text-ink-2">Accepts USDC on the Stellar network. No memo needed.</p>
+        <Button onClick={copy}>{result === "copied" ? "Address Copied" : "Copy Address"}</Button>
+      </Panel>
+      <p role="status" className="mt-2 min-h-5 text-center text-note text-ink-2">
+        {result === "copied" && "Compare every group after you paste it."}
+        {result === "blocked" && "Copying is blocked here. Select the address above."}
+      </p>
+      <Rows className="mt-3">
+        <RowLink to="exchange">Deposit from an Exchange</RowLink>
+      </Rows>
     </Page>
   );
 }

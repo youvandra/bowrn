@@ -89,6 +89,19 @@
   }
 }
 
+/* A picture that replaces another one comes in over it. */
+@utility appear {
+  animation: appear 450ms ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 @utility page {
   width: min(100% - 2.5rem, 80rem);
   margin-inline: auto;
