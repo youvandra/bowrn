@@ -17,7 +17,7 @@ const SMALL_PRINT = [
 /** The top of every page of the website. */
 export const SiteHeader = () => (
   <div className="page flex items-center gap-2 py-5 font-medium">
-    <div className="mr-auto">
+    <div className="mr-auto shrink-0">
       <Logo />
     </div>
     <nav aria-label="Main">
