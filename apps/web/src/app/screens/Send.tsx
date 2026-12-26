@@ -16,8 +16,9 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { FullAddress } from "../../ui/Address.tsx";
 import { Button } from "../../ui/Button.tsx";
+import { Choice } from "../../ui/Choice.tsx";
 import { Facts } from "../../ui/Facts.tsx";
-import { Choice, Field } from "../../ui/Field.tsx";
+import { Field } from "../../ui/Field.tsx";
 import { Notice } from "../../ui/Notice.tsx";
 import { Panel } from "../../ui/Panel.tsx";
 import { RowButton, Rows } from "../../ui/Row.tsx";
@@ -35,9 +36,9 @@ import { Page } from "../Frame.tsx";
 import { readable } from "../text.ts";
 
 const MEMO_TYPES = [
-  ["text", "Text"],
-  ["id", "ID"],
-  ["hash", "Hash"],
+  { value: "text", name: "Text" },
+  { value: "id", name: "ID" },
+  { value: "hash", name: "Hash" },
 ] as const;
 
 interface SendProps {
@@ -175,7 +176,8 @@ export function SendScreen({ payer, draft: initial, errors, notice, isBusy, onEr
                   label="Memo type"
                   options={MEMO_TYPES}
                   value={draft.memoType}
-                  onChange={({ target }) => put({ memoType: target.value as Draft["memoType"] }, "memo")}
+                  onChange={(memoType) => put({ memoType }, "memo")}
+                  isSmall
                 />
               }
             />

@@ -96,7 +96,8 @@ const SCREENS: Record<string, Screen> = {
   "base-wallets": {
     path: "/app/receive/base",
     ethereum: { others: ["Phantom", "HashPack", "OKX Wallet", "QoreX"] },
-    shows: "Under a minute",
+    shows: "HashPack",
+    act: (page) => page.getByRole("combobox", { name: "Wallet" }).click(),
   },
   "base-amount": {
     path: "/app/receive/base",
@@ -130,6 +131,14 @@ const SCREENS: Record<string, Screen> = {
     path: "/app/send",
     shows: "A part of this address is missing",
     act: (page) => fillPayment(page, "GABC"),
+  },
+  "send-memo": {
+    path: "/app/send",
+    shows: "Hash",
+    act: async (page) => {
+      await page.getByRole("button", { name: "Add a Memo" }).click();
+      await page.getByRole("combobox", { name: "Memo type" }).click();
+    },
   },
   review: { path: "/app/send", shows: "11.75 USDC", act: (page) => fillPayment(page, shop) },
   "send-no-xlm": {

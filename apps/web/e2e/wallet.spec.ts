@@ -557,3 +557,18 @@ test("without USDC, Send says why it is off", async ({ page }) => {
   await page.getByRole("button", { name: "Send", exact: true }).click(SWITCHED_OFF);
   await expect(page.getByText("You have no USDC to send")).toBeVisible();
 });
+
+test("the type of a memo is chosen without sending the form", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/app/send");
+  await page.getByRole("button", { name: "Add a Memo" }).click();
+  await page.getByLabel("Memo", { exact: true }).fill("12a");
+  const choice = page.getByRole("combobox", { name: "Memo type" });
+  await choice.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(choice).toHaveText("ID");
+  await expect(page.getByText("An ID has only digits.")).toBeVisible();
+  await expect(page.getByText("Paste the address you are paying.")).toHaveCount(0);
+});

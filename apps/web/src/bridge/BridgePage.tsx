@@ -16,8 +16,9 @@ import { Page } from "../app/Frame.tsx";
 import { readable, shortAddress } from "../app/text.ts";
 import { useSignedIn } from "../session/session.ts";
 import { type Block, Button, ButtonLink } from "../ui/Button.tsx";
+import { Choice } from "../ui/Choice.tsx";
 import { type Fact, Facts } from "../ui/Facts.tsx";
-import { Field, PictureChoice } from "../ui/Field.tsx";
+import { Field } from "../ui/Field.tsx";
 import { Notice } from "../ui/Notice.tsx";
 import { type Step, Steps } from "../ui/Steps.tsx";
 import { Turning } from "../ui/Turning.tsx";
@@ -166,9 +167,9 @@ const NO_WALLET: Block = {
 
 const Logo = ({ icon }: { icon: string | undefined }) =>
   icon ? (
-    <img src={icon} alt="" className="size-7 rounded-plate" />
+    <img src={icon} alt="" className="size-7 shrink-0 rounded-plate" />
   ) : (
-    <Wallet className="size-5 text-ink-2" aria-hidden />
+    <Wallet className="size-5 shrink-0 text-ink-2" aria-hidden />
   );
 
 /** One button that stays the same, whatever wallets there are. */
@@ -195,10 +196,9 @@ function Connect({ onConnected }: { onConnected: (wallet: BaseWallet) => void })
         Bring test USDC from Base Sepolia to your bowrn address. You need no XLM, and a little test ETH.
       </p>
       {chosen ? (
-        <PictureChoice
+        <Choice
           label="Wallet"
-          picture={<Logo icon={chosen.icon} />}
-          options={wallets.map(({ name }) => [name, name])}
+          options={wallets.map(({ name, icon }) => ({ value: name, name, picture: <Logo icon={icon} /> }))}
           value={chosen.name}
           onChange={choose}
         />
