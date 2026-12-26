@@ -126,6 +126,7 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
     if (world.status === "down") return route.abort();
     return world.status ? json(route, world.status) : json(route, { code: "not_found" }, 404);
   });
+  await page.route("**/api/readyz", (route) => json(route, { ready: true }));
   await page.route("https://horizon-testnet.stellar.org/**", (route) => answerStellar(route, world));
   return world;
 }

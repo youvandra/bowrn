@@ -24,7 +24,17 @@ export function AgreeScreen({ terms, now, isRestoring, back, error, onAgree }: A
         <>
           <Alert>{error}</Alert>
           <Button onClick={onAgree}>{isRestoring ? "Agree and Restore" : "Agree and Open"}</Button>
-          <p className="text-center text-note text-ink-2">Beta on the testnet. Not audited.</p>
+          <p className="text-center text-note text-ink-2">
+            Beta, not audited. By agreeing you accept the{" "}
+            <a href="/terms" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+              Terms
+            </a>{" "}
+            and the{" "}
+            <a href="/risks" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+              Risks
+            </a>
+            .
+          </p>
         </>
       }
     >

@@ -53,6 +53,8 @@ export function SettingsScreen({
         <Rows>
           {canExportKey && <RowLink to="key">Export Key</RowLink>}
           <RowLink to="help">Help</RowLink>
+          <RowLink to="/terms">Terms</RowLink>
+          <RowLink to="/privacy">Privacy</RowLink>
           <RowButton onClick={signOutWarning ? () => setWarned(true) : onSignOut}>Sign Out</RowButton>
         </Rows>
       )}

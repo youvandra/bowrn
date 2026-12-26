@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -14,6 +14,13 @@ export const RowLink = ({ to, children }: { to: string; children: ReactNode }) =
     {children}
     <ChevronRight className="size-5 text-ink-2" aria-hidden />
   </Link>
+);
+/** Saves a file made in this page. */
+export const RowFile = ({ href, name, children }: { href: string; name: string; children: ReactNode }) => (
+  <a href={href} download={name} className={ROW}>
+    {children}
+    <Download className="size-5 text-ink-2" aria-hidden />
+  </a>
 );
 export const RowButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
   <button type="button" onClick={onClick} className={ROW}>

@@ -23,7 +23,8 @@ export type Status = AddressStatus | null;
 export const statusKey = (address: string | undefined) => ["status", address] as const;
 
 const WAITING_MS = 3_000;
-const SETTLED_MS = 15_000;
+const SETTLED_MS = 5_000;
+const HISTORY_MS = 15_000;
 
 export function useStatus() {
   const { address } = useSignedIn();
@@ -52,7 +53,7 @@ export function useHistory(address: string) {
   return useQuery({
     queryKey: ["history", address],
     queryFn: () => readHistory(address),
-    refetchInterval: SETTLED_MS,
+    refetchInterval: HISTORY_MS,
   });
 }
 

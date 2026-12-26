@@ -2,6 +2,8 @@ import type { AddressStatus } from "@bowrn/sdk";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Button, ButtonLink } from "../../ui/Button.tsx";
+import { RowFile, RowLink, Rows } from "../../ui/Row.tsx";
+import { reminderOf } from "../calendar.ts";
 import { Page } from "../Frame.tsx";
 import { dayAndTime, dayOf, readable, xlmOf } from "../text.ts";
 
@@ -27,6 +29,7 @@ export function HomeScreen({ status, feeLeft, notice, trial, activity }: HomePro
       {notice}
       {actions}
       {trial}
+      {status.state === "waiting" && <NextSteps {...status} />}
       <div className="mt-8 mb-2 flex items-center justify-between">
         <h2 className="font-medium">Latest activity</h2>
         <Link
@@ -72,6 +75,18 @@ function describe(status: AddressStatus, feeLeft: string): Record<"title" | "tex
     }
   }
 }
+
+/** What helps while nothing has arrived. */
+const NextSteps = ({ address, depositBefore }: AddressStatus) => (
+  <Rows className="mt-6">
+    <RowLink to="receive/exchange">Deposit from an Exchange</RowLink>
+    {depositBefore && (
+      <RowFile href={reminderOf(address, depositBefore)} name="bowrn.ics">
+        Add to Calendar
+      </RowFile>
+    )}
+  </Rows>
+);
 
 const Balance = ({ usdc }: { usdc: string }) => (
   <span className="block text-balance tabular-nums">

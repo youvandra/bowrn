@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { EXCHANGE_STEPS } from "../app/screens/exchangeSteps.ts";
 import { ReceiveScreen } from "../app/screens/Receive.tsx";
 import receipts from "../assets/receipts.webp";
+import { SiteFooter } from "../site/Site.tsx";
 import { Box } from "../ui/Box.tsx";
 import { ButtonLink } from "../ui/Button.tsx";
-import { Logo } from "../ui/Logo.tsx";
 import { SAMPLE_ADDRESS } from "./sample.ts";
 
 export const Problem = () => (
@@ -152,6 +152,9 @@ export const Developers = () => (
           The SDK is the same wallet without the screens. It rebuilds every transaction itself and signs only
           what fits your limits.
         </p>
+        <div>
+          <ButtonLink to="/developers">Run It in Your Browser</ButtonLink>
+        </div>
       </div>
       <pre className="whitespace-pre-wrap rounded-card bg-ink p-6 font-mono text-canvas text-note leading-7 md:p-9">
         {CODE}
@@ -197,15 +200,12 @@ export const Questions = () => (
 
 export const Closing = () => (
   <footer className="on-forest bg-forest text-on-forest">
-    <div className="page grid justify-items-start gap-8 pt-[clamp(4.5rem,3rem+6vw,8.5rem)] pb-8">
+    <div className="page grid justify-items-start gap-8 pt-[clamp(4.5rem,3rem+6vw,8.5rem)] pb-16">
       <h2 className="text-h1">Yours is open.</h2>
       <ButtonLink to="/app" look="amber">
         Try It on Testnet
       </ButtonLink>
-      <div className="mt-16 flex w-full items-center justify-between border-on-forest-2/30 border-t pt-6">
-        <Logo />
-        <p className="text-note text-on-forest-2">© 2026 · Built on Stellar</p>
-      </div>
     </div>
+    <SiteFooter />
   </footer>
 );

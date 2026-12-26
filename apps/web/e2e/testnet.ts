@@ -1,52 +1,17 @@
 // The wallet, the service and Stellar's testnet, all real, used by clicking. With throwaway keys.
 // Run it with `npm run test:testnet:web` from the root. It takes about a minute.
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TESTNET } from "@bowrn/sdk";
 import { chromium } from "@playwright/test";
 import { Horizon, Keypair } from "@stellar/stellar-sdk";
 import { createServer } from "vite";
+import { pass, settingsFor, startService } from "./service.ts";
 
-const API = "http://127.0.0.1:4198";
 const WEB_PORT = 5198;
-const started = Date.now();
-const pass = (claim: string, seen: string) =>
-  console.log(`PASS ${claim} [${seen}] ${Math.round((Date.now() - started) / 1000)} s`);
-
-const folder = await mkdtemp(join(tmpdir(), "bowrn-web-e2e-"));
-const api = (name: string) => join(import.meta.dirname, "../../api/src", name);
-const node = ["--conditions=bowrn-source"];
-execFileSync(process.execPath, [...node, api("ctl.ts"), "testnet-keys", folder]);
-const publicKeyOf = async (name: string) =>
-  Keypair.fromSecret((await readFile(join(folder, name), "utf8")).trim()).publicKey();
-const sponsor = await publicKeyOf("sponsor.key");
-const shop = await publicKeyOf("faucet.key");
-const env = {
-  ...process.env,
-  BOWRN_NETWORK: "testnet",
-  BOWRN_SPONSOR: sponsor,
-  BOWRN_SPONSOR_KEY_FILE: join(folder, "sponsor.key"),
-  BOWRN_FAUCET_KEY_FILE: join(folder, "faucet.key"),
-  BOWRN_DATABASE: join(folder, "bowrn.db"),
-  BOWRN_WEB_ORIGIN: `http://localhost:${WEB_PORT}`,
-  BOWRN_MAX_COST: "off",
-  BOWRN_PORT: "4198",
-};
-execFileSync(process.execPath, [...node, api("ctl.ts"), "init"], { env });
-
-const service: ChildProcess = spawn(process.execPath, [...node, api("main.ts")], {
-  env,
-  stdio: ["ignore", "ignore", "inherit"],
-});
-Object.assign(process.env, {
-  VITE_BOWRN_NETWORK: "testnet",
-  VITE_BOWRN_API: API,
-  VITE_BOWRN_SPONSOR: sponsor,
-  VITE_PRIVY_APP_ID: "",
-});
+const service = await startService(4198, `http://localhost:${WEB_PORT}`);
+const { shop } = service;
+Object.assign(process.env, settingsFor(service));
 const web = await createServer({
   root: join(import.meta.dirname, ".."),
   server: { port: WEB_PORT, strictPort: true },
@@ -56,10 +21,6 @@ const browser = await chromium.launch({ channel: "chrome" });
 
 try {
   await web.listen();
-  for (let tries = 0; !(await fetch(`${API}/readyz`).catch(() => undefined))?.ok; tries++) {
-    assert.ok(tries < 60, "the service did not start");
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(60_000);
   page.on("pageerror", (error) => console.log(`page error: ${error.message}`));
@@ -109,6 +70,5 @@ try {
 } finally {
   await browser.close();
   await web.close();
-  service.kill("SIGTERM");
-  await rm(folder, { recursive: true });
+  await service.stop();
 }

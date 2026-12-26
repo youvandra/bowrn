@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { address, createWorld, STATES, shop } from "./world.ts";
 
@@ -89,4 +90,38 @@ test("the copied address is the whole address", async ({ page, context }) => {
   await page.getByRole("button", { name: "Copy Address" }).click();
   await expect(page.getByRole("button", { name: "Address Copied" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
+});
+
+test("the reminder is three days before the address is paused", async ({ page }) => {
+  await createWorld(page, { status: STATES.waiting });
+  await page.goto("/app");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Add to Calendar" }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("bowrn.ics");
+  expect(await readFile(await file.path(), "utf8")).toContain("DTSTART:20270122T094000Z");
+});
+
+test("the status page says when the service does not answer", async ({ page }) => {
+  await createWorld(page);
+  await page.route("**/api/readyz", (route) => route.abort());
+  await page.goto("/status");
+  await expect(page.getByText("Not answering")).toBeVisible();
+});
+
+test("a link inside a guide opens the next one at its top, without a new page load", async ({ page }) => {
+  await createWorld(page);
+  await page.goto("/docs/quickstart");
+  await page.evaluate(() => Object.assign(window, { stayed: true }));
+  await page.getByRole("link", { name: "Payments and Retries" }).last().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Payments and Retries" })).toBeVisible();
+  expect(await page.evaluate(() => [scrollY, "stayed" in window])).toEqual([0, true]);
+});
+
+test("every guide is also there as Markdown, and the index lists it", async ({ request }) => {
+  const index = await (await request.get("/llms.txt")).text();
+  const guides = [...index.matchAll(/\((http[^)]+\.md)\)/g)].map(([, url = ""]) => new URL(url).pathname);
+  expect(guides).toHaveLength(11);
+  for (const path of guides) expect(await (await request.get(path)).text()).toMatch(/^# /);
 });

@@ -1,5 +1,5 @@
 /** Every failure a caller can act on. `retryable` means the same call may succeed later without a change. */
-const ERRORS = {
+export const ERRORS = {
   terms_over_limit: {
     retryable: false,
     message: "The service asks for more than your limits allow. Nothing was signed.",

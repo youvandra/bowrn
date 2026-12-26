@@ -16,8 +16,8 @@ const shape = z.object({
   /** Sends test USDC on request. Testnet only. */
   BOWRN_FAUCET_KEY_FILE: z.string().min(1).optional(),
   BOWRN_DATABASE: z.string().min(1),
-  /** The one web origin allowed to call this service from a browser. */
-  BOWRN_WEB_ORIGIN: z.url().optional(),
+  /** The one web origin allowed to call this service from a browser, or "*" for all of them on a testnet. */
+  BOWRN_WEB_ORIGIN: z.union([z.literal("*"), z.url()]).optional(),
   /** Privy's app id and public verification key, from its dashboard. With them, every address belongs to a sign-in. */
   BOWRN_PRIVY_APP_ID: z.string().min(1).optional(),
   BOWRN_PRIVY_PUBLIC_KEY: z.string().min(1).optional(),
@@ -147,6 +147,7 @@ function requireSafeForMainnet(values: Values) {
   const missing = [
     !values.BOWRN_PRIVY_APP_ID && "it needs a sign-in, so set BOWRN_PRIVY_APP_ID and BOWRN_PRIVY_PUBLIC_KEY",
     values.BOWRN_MAX_COST === "off" && "BOWRN_MAX_COST cannot be off",
+    values.BOWRN_WEB_ORIGIN === "*" && "BOWRN_WEB_ORIGIN has to name one website",
     values.BOWRN_FAUCET_KEY_FILE && "there is no test money, so remove BOWRN_FAUCET_KEY_FILE",
   ].filter(Boolean);
   if (missing.length > 0) throw new Error(`Mainnet is refused: ${missing.join("; ")}.`);

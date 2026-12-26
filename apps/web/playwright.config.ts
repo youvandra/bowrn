@@ -9,6 +9,8 @@ const env = {
   VITE_BOWRN_SPONSOR: "GBNARFJKH5YXYDRLHFNWK64CTC7MGBENSFXYZX6A6OBXVEDF7ULBQZQP",
   VITE_PRIVY_APP_ID: "",
   VITE_KEY_EXPORT: "no",
+  VITE_SITE: "http://localhost:5173",
+  VITE_SUPPORT_EMAIL: "",
 };
 
 export default defineConfig({

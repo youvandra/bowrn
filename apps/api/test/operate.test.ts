@@ -77,6 +77,7 @@ test.concurrent("refuses to start with the wrong setup", async ({ onTestFinished
   const { env, folder } = await createWorld({}, { onTestFinished });
   const read = (change: Record<string, string>) => () => readConfig({ ...env, ...change });
   expect(read({ BOWRN_NETWORK: "mainnet" })).toThrow(/Mainnet is refused/);
+  expect(read({ BOWRN_NETWORK: "mainnet", BOWRN_WEB_ORIGIN: "*" })).toThrow(/has to name one website/);
   expect(read({ BOWRN_SPONSOR: Keypair.random().publicKey() })).toThrow(/does not belong/);
   expect(read({ BOWRN_MAX_OPEN: "0" })).toThrow(/BOWRN_MAX_OPEN/);
   expect(read({ BOWRN_WEB_ORIGIN: "", BOWRN_MAX_COST: "" })()).toMatchObject({
