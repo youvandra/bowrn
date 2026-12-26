@@ -27,6 +27,8 @@ export interface SignedIn {
   canExportKey: boolean;
   /** Answers with the key, or with nothing when the sign-in provider showed it in a window of its own. */
   exportKey(): Promise<string | undefined>;
+  /** Set where this browser holds the only copy of the key and it was never exported. */
+  isKeyUnsaved?: boolean;
   /** Set where signing out destroys the only copy of the key. */
   signOutWarning?: string;
   signOut(): Promise<void>;

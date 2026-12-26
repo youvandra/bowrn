@@ -46,7 +46,7 @@ const SCREENS: Record<string, Screen> = {
   "not-found": { path: "/nothing", shows: "Nothing lives" },
   signin: { path: "/app", isSignedOut: true, shows: "Try it with test money" },
   "signin-full": { path: "/app", isSignedOut: true, world: { openings: "full" }, shows: "Every place" },
-  agree: { path: "/app", world: { status: null }, shows: "If nothing arrives" },
+  agree: { path: "/app", world: { status: null }, shows: "If less arrives" },
   "agree-full": { path: "/app", world: { status: null, openings: "full" }, shows: "Every place is taken" },
   "agree-refused": {
     path: "/app",
@@ -58,6 +58,12 @@ const SCREENS: Record<string, Screen> = {
     path: "/app",
     world: { status: null, refusal: { code: "signed_out" } },
     shows: "Your sign-in has expired",
+    act: agree,
+  },
+  "agree-in-line": {
+    path: "/app",
+    world: { status: null, refusal: { code: "busy" } },
+    shows: "Others are opening too",
     act: agree,
   },
   waiting: { path: "/app", world: { status: STATES.waiting }, shows: "Get 5 Test USDC" },

@@ -1,6 +1,7 @@
 import type { AddressStatus } from "@bowrn/sdk";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Droplets, Hourglass } from "lucide-react";
+import { Droplets, Hourglass, KeyRound } from "lucide-react";
+import { useSignedIn } from "../../session/session.ts";
 import { Button, ButtonLink } from "../../ui/Button.tsx";
 import { Notice } from "../../ui/Notice.tsx";
 import { Turning } from "../../ui/Turning.tsx";
@@ -18,12 +19,14 @@ export function HomePage({ status }: { status: AddressStatus }) {
   const { address, events, state } = status;
   const { data: transfers = [], isError } = useHistory(address);
   const { data: terms } = useTerms();
+  const { isKeyUnsaved } = useSignedIn();
   return (
     <HomeScreen
       status={status}
       fee={terms?.fee ?? "0.25"}
       notice={<Unanswered address={address} />}
       trial={config.isTestnet && state === "waiting" && <TestMoney address={address} />}
+      reminder={state === "active" && isKeyUnsaved && <SaveKey />}
       activity={
         <>
           {isError && <MissingPayments />}
@@ -51,6 +54,22 @@ function Unanswered({ address }: { address: string }) {
     />
   );
 }
+
+/** The likeliest way to lose an address, said once there is something to lose. */
+const SaveKey = () => (
+  <Notice
+    icon={KeyRound}
+    title="Save your key"
+    className="mt-6"
+    action={
+      <ButtonLink to="settings/key" size="small">
+        Export Key
+      </ButtonLink>
+    }
+  >
+    This browser has the only copy. If it is cleared, your address is lost.
+  </Notice>
+);
 
 function TestMoney({ address }: { address: string }) {
   const bowrn = useBowrn();

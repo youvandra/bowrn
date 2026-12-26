@@ -124,6 +124,21 @@ test("an address that is not open is never shown for receiving", async ({ page }
   await expect(page.getByText("Closed on 26 January")).toBeVisible();
 });
 
+test("saving the key is asked for once there is money, until it has been shown", async ({ page }) => {
+  const world = await createWorld(page, { status: STATES.waiting });
+  await page.goto("/app");
+  await expect(page.getByText("waiting for its first deposit")).toBeVisible();
+  await expect(page.getByText("Save your key")).toHaveCount(0);
+  world.status = STATES.active;
+  await expect(page.getByText("Save your key")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("link", { name: "Export Key" }).click();
+  await page.getByRole("button", { name: "Show Key" }).click();
+  await expect(page.getByRole("button", { name: "Copy Key" })).toBeVisible();
+  await page.goto("/app");
+  await expect(page.getByText("19.75")).toBeVisible();
+  await expect(page.getByText("Save your key")).toHaveCount(0);
+});
+
 test("signing out warns before it deletes the only key", async ({ page }) => {
   await createWorld(page);
   await page.goto("/app/settings");

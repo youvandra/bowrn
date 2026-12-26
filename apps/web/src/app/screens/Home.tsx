@@ -23,13 +23,15 @@ interface HomeProps {
   notice: ReactNode;
   /** A way to try the wallet, where there is test money. */
   trial: ReactNode;
+  /** Something worth doing when there is time. */
+  reminder: ReactNode;
   activity: ReactNode;
   /** Whether there is more of it than is shown here. */
   hasMore: boolean;
 }
 
 /** What the address holds and what can be done with it. */
-export function HomeScreen({ status, fee, notice, trial, activity, hasMore }: HomeProps) {
+export function HomeScreen({ status, fee, notice, trial, reminder, activity, hasMore }: HomeProps) {
   const isPaid = Number(status.usdc) >= Number(fee);
   const { title, text, actions } = describe(status, isPaid);
   return (
@@ -38,6 +40,7 @@ export function HomeScreen({ status, fee, notice, trial, activity, hasMore }: Ho
       {notice}
       {actions}
       {!isPaid && trial}
+      {reminder}
       {status.state === "waiting" && !isPaid && <Wait {...status} fee={fee} />}
       <div className="mt-8 mb-2 flex min-h-11 items-center justify-between">
         <h2 className="font-medium">Activity</h2>
