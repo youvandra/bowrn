@@ -3,6 +3,12 @@
   "version": "0.2.0",
   "description": "Opens a Stellar USDC address before its owner holds any XLM.",
   "license": "MIT",
+  "homepage": "https://bowrn.youvan.dev/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/youvandra/bowrn.git",
+    "directory": "packages/sdk"
+  },
   "type": "module",
   "private": true,
   "engines": {
