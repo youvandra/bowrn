@@ -1,5 +1,7 @@
 # bowrn
 
+[![verify](https://github.com/youvandra/bowrn/actions/workflows/verify.yml/badge.svg)](https://github.com/youvandra/bowrn/actions/workflows/verify.yml)
+
 **bowrn is a USDC wallet on Stellar that is born open.**
 
 A new Stellar address cannot hold USDC. The network asks for a 1.5 XLM reserve first, so a withdrawal to a fresh address is refused. bowrn covers that reserve when the address opens, and the first 0.25 USDC to arrive pays the opening fee.
@@ -9,6 +11,8 @@ Stellar already has sponsored reserves. What it lacks is a way to get them back 
 ![Three screens of the wallet. The address opens, waits for its first deposit, then holds 4.75 USDC.](.github/wallet.png)
 
 **Try it at [bowrn.youvan.dev](https://bowrn.youvan.dev/app).** It runs on the Stellar testnet with free test USDC. It asks for no account, no extension and no XLM. Opening an address, receiving 5 USDC and paying took 36 seconds on a phone-sized screen.
+
+**See it first:** a [55-second video](https://www.youtube.com/watch?v=S0r7Hgwd9A8) and an [11-page deck](https://drive.google.com/file/d/1wHFKsTdT6Y_fjk2j22A02VvcGddBmth9/view).
 
 **Status:** a beta on the Stellar testnet, December 2026. It has not been audited.
 
@@ -103,7 +107,7 @@ Paying reserves for new users is not new. What bowrn adds is an address that is 
 - **The SDK** builds the opening and the permits itself. If the service sends anything else, or worse terms than agreed, it signs nothing.
 - **The website** is the weak point. A hacked page could ask an owner to sign a payment. A strict content policy and a [way to take the page down](deploy/README.md) limit that.
 
-Every transaction of the service is saved before it is sent. The tests kill it at three moments of each of the eight transactions that open, settle and close an address. The owner's money and the reserve come out right every time.
+Every transaction that opens, settles or closes an address is saved before it is sent. The tests kill the service at three moments of each of the eight transactions that open, settle and close an address. The owner's money and the reserve come out right every time.
 
 ## Use it from a program
 
@@ -150,7 +154,7 @@ To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and 
 npm run verify
 ```
 
-It runs the linter, the types, 270 tests, a search for unused and copied code, and the build. The commands below use the real testnet or a real browser and are separate:
+It runs the linter, the types, 270 tests, a search for unused and copied code, and the build. GitHub runs the same on every push to `main`. The commands below use the real testnet or a real browser and are separate:
 
 | Command                       | What it does                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------- |

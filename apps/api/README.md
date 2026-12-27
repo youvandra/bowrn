@@ -2,7 +2,7 @@
 
 It covers the reserve of new addresses and gets it back: from the first deposit, or by closing an address nobody used.
 
-- **The ledger decides.** Every transaction is saved before it is sent, and settled by what the ledger shows. A crash or a lost answer changes nothing.
+- **The ledger decides.** Every transaction that opens, settles or closes an address is saved before it is sent, and settled by what the ledger shows. A crash or a lost answer changes nothing.
 - **One look every five seconds** reads all covered addresses, 200 in each request.
 - **Openings take turns.** They share the sponsor's sequence number, so whoever asks at the same moment waits in line.
 - **Mainnet needs a sign-in.** Without Privy's settings it runs on the testnet only.
