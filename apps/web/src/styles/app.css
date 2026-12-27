@@ -319,8 +319,11 @@
   }
   & table {
     width: 100%;
-    min-width: 34rem;
     text-align: left;
+  }
+  /* Two columns fit on a phone. More of them scroll. */
+  & table:has(th:nth-child(3)) {
+    min-width: 34rem;
   }
   & th {
     font-weight: 500;

@@ -54,11 +54,11 @@ export function ReceiveScreen({ address, network, hasBridge, canShare }: Receive
         />
       </div>
       <Rows>
-        <RowLink icon={Building2} to="exchange">
+        <RowLink icon={Building2} to="/app/receive/exchange">
           From an Exchange
         </RowLink>
         {hasBridge && (
-          <RowLink icon={Blocks} to="base" hint="With an Ethereum wallet">
+          <RowLink icon={Blocks} to="/app/receive/base" hint="With an Ethereum wallet">
             From Base
           </RowLink>
         )}
