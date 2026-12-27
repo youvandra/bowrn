@@ -115,6 +115,10 @@ export class Desk {
     return this.#isCurrent() ? this.#gate.availability(seconds()) : "paused";
   }
 
+  reserves() {
+    return this.#store.reserves();
+  }
+
   /** Throws unless this service can do its work: it can write, and it saw the ledger a moment ago. */
   requireReady() {
     this.#checkDisk();

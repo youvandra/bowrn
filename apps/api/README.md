@@ -38,18 +38,18 @@ Limits for one network address: 120 requests a minute, 40 offers an hour, 3 open
 
 ## Routes
 
-| Route                        | Answer                                                                     |
-| ---------------------------- | -------------------------------------------------------------------------- |
-| `GET /healthz`               | the process is alive                                                       |
-| `GET /readyz`                | it can write, and it read the ledger in the last minute                    |
-| `GET /v1/status`             | network, sponsor, and whether openings are `accepting`, `full` or `paused` |
-| `GET /v1/terms`              | what the owner of an address agrees to                                     |
-| `POST /v1/offers`            | an opening to sign                                                         |
-| `POST /v1/addresses`         | takes the signatures and opens the address                                 |
-| `GET /v1/addresses/:address` | its state, balances and events                                             |
-| `POST /v1/test-payments`     | 5 test USDC                                                                |
-| `GET /v1/bridge`             | whether a transfer from Base Sepolia can be finished now                   |
-| `POST /v1/arrivals`          | follows a transfer from Base Sepolia to its end; safe to repeat            |
+| Route                        | Answer                                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /healthz`               | the process is alive                                                                                                                |
+| `GET /readyz`                | it can write, and it read the ledger in the last minute                                                                             |
+| `GET /v1/status`             | network, sponsor, whether openings are `accepting`, `full` or `paused`, and how many addresses are `covered`, `active` and `closed` |
+| `GET /v1/terms`              | what the owner of an address agrees to                                                                                              |
+| `POST /v1/offers`            | an opening to sign                                                                                                                  |
+| `POST /v1/addresses`         | takes the signatures and opens the address                                                                                          |
+| `GET /v1/addresses/:address` | its state, balances and events                                                                                                      |
+| `POST /v1/test-payments`     | 5 test USDC                                                                                                                         |
+| `GET /v1/bridge`             | whether a transfer from Base Sepolia can be finished now                                                                            |
+| `POST /v1/arrivals`          | follows a transfer from Base Sepolia to its end; safe to repeat                                                                     |
 
 ## USDC from Base
 

@@ -282,14 +282,14 @@ The HTTP service behind the SDK. Most programs never call it directly.
 
 The testnet service is at `{{api}}`. Bodies and answers are JSON.
 
-| Route                         | Answer                                                                     |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| `GET /v1/status`              | network, sponsor, and whether openings are `accepting`, `full` or `paused` |
-| `GET /v1/terms`               | the current terms                                                          |
-| `POST /v1/offers`             | an opening to sign                                                         |
-| `POST /v1/addresses`          | takes the signatures and opens the address                                 |
-| `GET /v1/addresses/{address}` | state, balances and events                                                 |
-| `POST /v1/test-payments`      | sends 5 test USDC                                                          |
+| Route                         | Answer                                                                                                                              |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/status`              | network, sponsor, whether openings are `accepting`, `full` or `paused`, and how many addresses are `covered`, `active` and `closed` |
+| `GET /v1/terms`               | the current terms                                                                                                                   |
+| `POST /v1/offers`             | an opening to sign                                                                                                                  |
+| `POST /v1/addresses`          | takes the signatures and opens the address                                                                                          |
+| `GET /v1/addresses/{address}` | state, balances and events                                                                                                          |
+| `POST /v1/test-payments`      | sends 5 test USDC                                                                                                                   |
 
 ```bash
 curl {{api}}/v1/terms

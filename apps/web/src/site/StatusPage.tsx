@@ -44,7 +44,9 @@ export const StatusPage = () => (
 );
 
 function Checks() {
-  const { service, openings, stellar } = useHealth();
+  const { service, openings, reserves, stellar } = useHealth();
+  const countOf = (state: keyof NonNullable<typeof reserves.data>) =>
+    reserves.data ? String(reserves.data[state]) : reserves.isError ? "Unknown" : ASKING;
   return (
     <div aria-live="polite" className="border-line border-b">
       <Facts
@@ -57,6 +59,14 @@ function Checks() {
       <p className="border-line border-t py-4 text-ink-2">
         An active address does not depend on bowrn. Its USDC stays on Stellar whatever this page says.
       </p>
+      <h2 className="mt-8 mb-4 text-lead">Addresses so far</h2>
+      <Facts
+        items={[
+          ["Covered by bowrn", countOf("covered")],
+          ["Active, reserve paid", countOf("active")],
+          ["Closed, XLM returned", countOf("closed")],
+        ]}
+      />
     </div>
   );
 }

@@ -15,6 +15,8 @@ describe("an address that is used", () => {
       "address.activated",
     ]);
     expect(world.look((store) => store.permits(1))).toEqual([]);
+    const { reserves } = await (await fetch(`${world.service.url}/v1/status`)).json();
+    expect(reserves).toEqual({ covered: 0, active: 1, closed: 0 });
   });
 
   test("small deposits add up to the fee", async () => {

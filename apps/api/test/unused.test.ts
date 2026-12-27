@@ -14,6 +14,7 @@ describe("an address nobody uses", () => {
     const before = (await ledger.account(sponsor.publicKey()))?.usdc?.balance;
     await stateIs("frozen");
     await stateIs("closed");
+    expect(world.look((store) => store.reserves())).toEqual({ covered: 0, active: 0, closed: 1 });
     expect(await ledger.account(address)).toBeUndefined();
     expect((await ledger.account(sponsor.publicKey()))?.usdc?.balance).toBe(before);
     await bowrn.open({ signer, limits: LIMITS });

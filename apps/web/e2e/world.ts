@@ -145,7 +145,7 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
 function answerService(route: Route, world: World) {
   const path = new URL(route.request().url()).pathname.replace("/api/v1/", "");
   const answers: Record<string, () => unknown> = {
-    status: () => json(route, { openings: world.openings }),
+    status: () => json(route, { openings: world.openings, reserves: { covered: 7, active: 29, closed: 0 } }),
     terms: () => json(route, TERMS),
     offers: () => json(route, world.refusal, 503),
     "test-payments": () => json(route, world.refusal, 503),

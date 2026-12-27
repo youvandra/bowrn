@@ -287,6 +287,17 @@ export class Store {
     return { open: Number(row?.open), recent: Number(row?.recent) };
   }
 
+  /** How many addresses we cover, how many hold their own reserve now, and how many closed and gave it back. */
+  reserves(): { covered: number; active: number; closed: number } {
+    const row = this.#get(
+      `SELECT count(*) FILTER (WHERE state IN ('waiting', 'frozen')) AS covered,
+              count(*) FILTER (WHERE state = 'active') AS active,
+              count(*) FILTER (WHERE state = 'closed') AS closed
+       FROM loans`,
+    );
+    return { covered: Number(row?.covered), active: Number(row?.active), closed: Number(row?.closed) };
+  }
+
   /** Whether a user has opened an address other than this one. Each user has one, for good. */
   hasOtherAddress(userId: string, address: string): boolean {
     const sql = "SELECT 1 FROM loans WHERE userId = ? AND address <> ? AND state <> 'not_opened'";

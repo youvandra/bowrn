@@ -75,6 +75,7 @@ const ROUTES: Record<string, Handler> = {
   "GET /v1/status": ({ config, desk }) => ({
     network: config.networkName,
     openings: desk.availability(),
+    reserves: desk.reserves(),
     sponsor: config.sponsor.publicKey(),
   }),
   "GET /v1/terms": ({ config }) => config.terms,
