@@ -120,6 +120,8 @@ export function Letterbox({ pose, tone, className = "" }: LetterboxProps) {
             </g>
           )}
           <path d={wall.hole} />
+          {/* Runs around the frame, so an open door hides the part behind it. */}
+          {BUSY.includes(pose) && <path d={wall.rim} pathLength={100} className="busy-line stroke-amber" />}
           <g
             className={`transition-[fill,stroke] duration-300 ${isShut ? "fill-(--ground) stroke-current" : "fill-amber stroke-ink"}`}
           >
@@ -131,7 +133,6 @@ export function Letterbox({ pose, tone, className = "" }: LetterboxProps) {
               </g>
             ))}
           </g>
-          {BUSY.includes(pose) && <path d={wall.rim} pathLength={100} className="busy-line stroke-amber" />}
           {!money.isInside && theCoin}
         </g>
       </svg>
