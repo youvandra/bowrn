@@ -138,7 +138,12 @@ function Opened({ status }: { status: AddressStatus }) {
         path="receive"
         element={
           canReceive ? (
-            <ReceiveScreen address={address} network={config.networkName} hasBridge={config.isTestnet} />
+            <ReceiveScreen
+              address={address}
+              network={config.networkName}
+              hasBridge={config.isTestnet}
+              canShare={"share" in navigator}
+            />
           ) : (
             home
           )

@@ -162,6 +162,39 @@ test("the copied address is the whole address", async ({ page, context }) => {
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(address);
 });
 
+test("sharing hands over the whole address, and closing the sheet is no error", async ({ page }) => {
+  await page.addInitScript(() => {
+    const shared: ShareData[] = [];
+    Object.assign(window, { shared });
+    navigator.share = async (data = {}) => {
+      shared.push(data);
+      if (shared.length === 2) throw new DOMException("closed", "AbortError");
+      if (shared.length === 3) throw new DOMException("refused", "NotAllowedError");
+    };
+  });
+  await createWorld(page);
+  await page.goto("/app/receive");
+  const share = page.getByRole("button", { name: "Share", exact: true });
+  await share.click();
+  const texts = () => page.evaluate(() => (window as unknown as { shared: ShareData[] }).shared);
+  expect((await texts())[0]?.text?.split("\n").at(-1)).toBe(address);
+  await share.click();
+  await expect.poll(async () => (await texts()).length).toBe(2);
+  await expect(page.getByText("Sharing did not work")).toHaveCount(0);
+  await share.click();
+  await expect(page.getByText("Sharing did not work")).toBeVisible();
+});
+
+test("without a share sheet there is only Copy", async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(Navigator.prototype, "share");
+  });
+  await createWorld(page);
+  await page.goto("/app/receive");
+  await expect(page.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
+});
+
 test("the reminder is three days before the address is paused", async ({ page }) => {
   await createWorld(page, { status: STATES.waiting });
   await page.goto("/app");

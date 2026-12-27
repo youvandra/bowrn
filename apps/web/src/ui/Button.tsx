@@ -6,6 +6,8 @@ import { toast } from "./toast.ts";
 const LOOKS = {
   solid: "bg-ink text-canvas hover:bg-forest",
   quiet: "bg-sunken text-ink hover:bg-line",
+  /** On a panel, where quiet has the colour of the panel itself. */
+  outline: "text-ink inset-ring inset-ring-ink/25 hover:bg-line",
   danger: "bg-danger text-canvas hover:bg-ink",
   amber: "bg-amber text-ink hover:bg-amber/80",
   off: "text-ink-2 inset-ring inset-ring-line in-[.on-forest]:text-on-forest-2 in-[.on-forest]:inset-ring-on-forest-2/50",
