@@ -6,7 +6,7 @@
 
 A new Stellar address cannot hold USDC. The network asks for a 1.5 XLM reserve first, so a withdrawal to a fresh address is refused. bowrn covers that reserve when the address opens, and the first 0.25 USDC to arrive pays the opening fee.
 
-Stellar already has sponsored reserves. What it lacks is a way to get them back from someone who never returns. **In bowrn the reserve comes back by itself**, from the first deposit or after 30 unused days, because the owner signs both endings before the address opens.
+**What is new is the way back.** Stellar already lets an account cover the reserve of another. But if that user never returns, the XLM stays locked, and whoever paid cannot get it out alone. In bowrn the owner signs both endings before the address opens: one for the first deposit, and one for 30 days without it. So an address can be open before any money is on its way, and **the reserve still comes back by itself**.
 
 ![Three screens of the wallet. The address opens, waits for its first deposit, then holds 4.75 USDC.](.github/wallet.png)
 
@@ -14,7 +14,21 @@ Stellar already has sponsored reserves. What it lacks is a way to get them back 
 
 **See it first:** a [55-second video](https://www.youtube.com/watch?v=S0r7Hgwd9A8) and an [11-page deck](https://drive.google.com/file/d/1wHFKsTdT6Y_fjk2j22A02VvcGddBmth9/view).
 
-**Status:** a beta on the Stellar testnet, December 2026. It has not been audited.
+**Status:** a beta on the Stellar testnet, December 2026. It has not been audited, and [some things are not done yet](#not-done-yet).
+
+## Check it on the ledger
+
+bowrn has no smart contract, so there is no contract ID. Its three steps are classic Stellar transactions:
+
+| Step              | What happened                                                           | Transaction                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| The Opening       | an address accepts USDC and holds 0 XLM                                 | [`35d0d0e3…295f6907`](https://stellar.expert/explorer/testnet/tx/35d0d0e3abd9237f4ba24f0760dcfb826e6ba49d78a5fb054e1390f4295f6907) |
+| The First Deposit | bowrn gets 0.25 USDC, the owner gets 1.6 XLM, and every permit is ended | [`b8292899…cd966fea`](https://stellar.expert/explorer/testnet/tx/b8292899e396334b018367604f897c64859caad8e7c7d8f12cc52782cd966fea) |
+| The Return        | an unused address closes, and the reserve goes back                     | [`a59786e0…a3aae562`](https://stellar.expert/explorer/testnet/tx/a59786e00b03b40c78059e17ffd8ab2e83c7b8b74c08bd66377cddb2a3aae562) |
+
+The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
+
+To see all three happen now, run `npm ci` and `npm run test:testnet:api`. It takes two to three minutes, needs no keys and no browser, and prints the hash of each ending.
 
 ## Who it is for
 
@@ -37,16 +51,6 @@ stateDiagram-v2
 1. **The Opening.** bowrn creates the address with its reserve covered. The address holds no XLM and accepts USDC at once.
 2. **The First Deposit.** 0.25 USDC pays the fee, 1.6 XLM arrives and the address takes over its own reserve. All of it is one transaction, so it happens whole or not at all.
 3. **The Return.** An address nobody uses for 30 days is paused. A day later it closes, and the reserve goes back to bowrn. The owner owes nothing. Up to 0.25 USDC and 1 XLM left inside go to bowrn. An address with more than 1 XLM is handed to its owner in its place.
-
-The three steps on the Stellar testnet:
-
-| Step              | Transaction                                                                                                                        |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| The Opening       | [`35d0d0e3…295f6907`](https://stellar.expert/explorer/testnet/tx/35d0d0e3abd9237f4ba24f0760dcfb826e6ba49d78a5fb054e1390f4295f6907) |
-| The First Deposit | [`b8292899…cd966fea`](https://stellar.expert/explorer/testnet/tx/b8292899e396334b018367604f897c64859caad8e7c7d8f12cc52782cd966fea) |
-| The Return        | [`a59786e0…a3aae562`](https://stellar.expert/explorer/testnet/tx/a59786e00b03b40c78059e17ffd8ab2e83c7b8b74c08bd66377cddb2a3aae562) |
-
-The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
 
 **USDC from another chain can be the first deposit.** In the wallet, choose **Receive** and then **From Base**. We tried it on the live website with a new address that held 0 XLM. 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0xc47136c705d9e52041910bab8ca6c3d619c69ede945570e0720291c1bc897668) through Circle's CCTP and [arrived on Stellar](https://stellar.expert/explorer/testnet/tx/0c76b59ac30c9a91cd372e58e121b927510b001f93ed6dd30235f4c5d546bcee) 9 seconds later. After 10 more seconds the address was active with 1.6 XLM. A program signed that transfer. We then made one by hand with OKX Wallet, to an address that was already active: 2 USDC [left](https://sepolia.basescan.org/tx/0x28f65d9ec91b14fb9c89634c73ad8797f9d3b31cc7ec38d96772ca28111708cb) and [arrived](https://stellar.expert/explorer/testnet/tx/5f2133f54f738615095f59aa385888b5964c2ed5ef761cbf0a23363348ad7dc1) 12 seconds later. The service pays the network for the arrival, because a new address cannot. [bridge.ts](apps/api/src/bridge.ts) does this, and [cctp.ts](packages/sdk/e2e/cctp.ts) shows the same in one program without the service.
 
@@ -77,7 +81,7 @@ USDC from Base takes the dotted path. The owner's Ethereum wallet hands it to Ci
 
 ## Built on Stellar
 
-There is no smart contract. When an address opens, its owner signs ten transactions in advance. They are the permits: each one can only settle the first deposit, pause the address, close it, or hand it to its owner. The ledger enforces when they may be used.
+When an address opens, its owner signs ten transactions in advance. They are the permits: each one can only settle the first deposit, pause the address, close it, or hand it to its owner. The ledger enforces when they may be used.
 
 | Stellar feature                      | What it does here                                                  | Code                                                                                 |
 | ------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
@@ -138,6 +142,8 @@ npm run demo
 ```
 
 Open `http://localhost:5180/app` and press **Start**. The first run takes about half a minute: it creates three testnet accounts, funds them and starts the service and the website on your computer. Everything it makes is in `data/demo`, which git ignores.
+
+Coding agents find every command, how long it takes and what it prints in [AGENTS.md](AGENTS.md).
 
 To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and [apps/web/README.md](apps/web/README.md).
 
