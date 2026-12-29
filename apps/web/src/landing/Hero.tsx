@@ -17,7 +17,7 @@ const PICTURE =
 export const Hero = () => (
   <header className={`relative isolate flex flex-col overflow-hidden bg-wall ${HEIGHT}`}>
     <picture>
-      <source media="(max-width: 519px)" srcSet={heroPhone} />
+      <source media="(max-width: 519px)" srcSet={heroPhone} width={860} height={1720} />
       <img
         src={hero}
         alt="A wall of locked green letterboxes. One has its yellow door open, with a coin inside."

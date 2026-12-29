@@ -75,7 +75,7 @@ Stop it with Ctrl+C or SIGTERM. Its keys and database are in `data/demo`, which 
 | `npm run test:testnet`     | the SDK: killed twice, one payment; paused, restored, reopened | testnet         | 2 min      |
 | `npm run test:testnet:web` | the wallet by clicking: open, deposit, pay, import, request    | testnet, Chrome | 2 min      |
 | `npm run test:quickstart`  | the quickstart of the docs, word for word, in an empty folder  | testnet, Chrome | 2 min      |
-| `npm run test:screens`     | 476 browser tests with a stand-in service, at four widths      | Chrome          | 2 to 4 min |
+| `npm run test:screens`     | 484 browser tests with a stand-in service, at four widths      | Chrome          | 2 to 4 min |
 
 - Chrome means Google Chrome, installed on this computer. `npx playwright install chrome` installs it.
 - Run `test:screens` on its own. Beside other heavy work, some of its tests can run out of time.

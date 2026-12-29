@@ -7,6 +7,11 @@ import "./styles/app.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root.");
 
+const font = document.createElement("link");
+font.rel = "stylesheet";
+font.href = document.querySelector<HTMLLinkElement>("#font")?.href ?? "";
+document.head.append(font);
+
 const router = createBrowserRouter(routes);
 const app = (
   <StrictMode>
