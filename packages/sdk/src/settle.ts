@@ -1,4 +1,4 @@
-import type { Transaction } from "@stellar/stellar-sdk";
+import type { FeeBumpTransaction, Transaction } from "@stellar/stellar-sdk";
 import type { Ledger } from "./ledger.ts";
 import { expiry, hashOf, type Payment } from "./payment.ts";
 import { pause } from "./service.ts";
@@ -10,6 +10,8 @@ interface SettleOptions {
   /** How long past the expiry to keep asking before answering `pending`. */
   patienceSeconds?: number;
   intervalMs?: number;
+  /** What is sent, where someone else pays the network for it. */
+  envelope?: FeeBumpTransaction;
 }
 
 /**
@@ -19,7 +21,7 @@ interface SettleOptions {
 export async function settle(
   transaction: Transaction,
   ledger: Ledger,
-  { patienceSeconds = 30, intervalMs = 2_000 }: SettleOptions = {},
+  { patienceSeconds = 30, intervalMs = 2_000, envelope }: SettleOptions = {},
 ): Promise<Payment> {
   const hash = hashOf(transaction);
   const expires = expiry(transaction);
@@ -31,14 +33,16 @@ export async function settle(
   const giveUpAt = Math.max(expires * 1000, Date.now()) + patienceSeconds * 1000;
 
   for (;;) {
-    const status = await attempt(transaction, hash, expires, ledger).catch(() => "pending" as const);
+    const status = await attempt(envelope ?? transaction, hash, expires, ledger).catch(
+      () => "pending" as const,
+    );
     if (status !== "pending" || Date.now() >= giveUpAt) return answer(status);
     await pause(intervalMs);
   }
 }
 
 async function attempt(
-  transaction: Transaction,
+  transaction: Transaction | FeeBumpTransaction,
   hash: string,
   expires: number,
   ledger: Ledger,

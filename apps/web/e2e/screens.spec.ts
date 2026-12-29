@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { addEthereum } from "./ethereum.ts";
-import { createWorld, STATES, savedKey, shop, type World } from "./world.ts";
+import { createWorld, REQUESTS, STATES, savedKey, shop, type World } from "./world.ts";
 
 interface Screen {
   path: string;
@@ -24,6 +24,19 @@ const pay = async (page: Page) => {
   await page.getByRole("button", { name: "Send 8.00 USDC" }).click();
 };
 
+const ask = async (page: Page, amount: string) => {
+  await page.getByLabel("Amount in USDC").fill(amount);
+  await page.getByRole("button", { name: "Create Request" }).click();
+};
+const requestOf = (state: keyof typeof REQUESTS) => ({
+  path: `/app/requests/${REQUESTS[state].address}`,
+  world: { requests: [REQUESTS[state]] },
+});
+const payOf = (state: keyof typeof REQUESTS) => ({
+  path: `/pay#${REQUESTS[state].address}/Logo%20design%2C%20second%20half`,
+  world: { requests: [REQUESTS[state]] },
+  isSignedOut: true,
+});
 const importKey = async (page: Page, key: string) => {
   await page.getByLabel("Key", { exact: true }).fill(key);
   await page.getByRole("button", { name: "Import" }).click();
@@ -194,6 +207,46 @@ const SCREENS: Record<string, Screen> = {
     shows: "Compare every group yourself",
     act: (page) => fillPayment(page, shop),
   },
+  requests: {
+    path: "/app/requests",
+    world: { requests: Object.values(REQUESTS) },
+    shows: "24.00 taken",
+  },
+  "requests-none": { path: "/app/requests", shows: "Ask for an exact amount" },
+  "request-new": { path: "/app/requests/new", shows: "Whoever has the link can read it" },
+  "request-wrong": {
+    path: "/app/requests/new",
+    shows: "Ask for 0.01 USDC or more",
+    act: (page) => ask(page, "0.001"),
+  },
+  "request-in-line": {
+    path: "/app/requests/new",
+    world: { refusal: { code: "busy" } },
+    shows: "Others are opening too",
+    act: (page) => ask(page, "25"),
+  },
+  "request-too-many": {
+    path: "/app/requests/new",
+    world: { refusal: { code: "too_many_invoices" } },
+    shows: "Ten requests are open",
+    act: (page) => ask(page, "25"),
+  },
+  "request-open": { ...requestOf("open"), shows: "Waiting for the payment" },
+  "request-part": { ...requestOf("part"), shows: "1.00 is missing" },
+  "request-take": {
+    ...requestOf("part"),
+    shows: "Take 24.00 USDC and close it?",
+    act: (page) => page.getByRole("button", { name: "Take 24.00 USDC" }).click(),
+  },
+  "request-paid": { ...requestOf("paid"), shows: "It is in your address" },
+  "request-taken": { ...requestOf("taken"), shows: "You took" },
+  "request-closed": { ...requestOf("closed"), shows: "Closed without a payment" },
+  pay: { ...payOf("open"), shows: "Pay 5.00 Test USDC" },
+  "pay-rest": { ...payOf("part"), shows: "Pay 1.00 Test USDC" },
+  "pay-paid": { ...payOf("paid"), shows: "Nobody can pay it twice" },
+  "pay-closed": { ...payOf("closed"), shows: "Do not pay it" },
+  "pay-unknown": { path: `/pay#${shop}`, isSignedOut: true, shows: "No request at this link" },
+  "pay-cut": { path: "/pay#GABC", isSignedOut: true, shows: "This link is not complete" },
   activity: { path: "/app/activity", shows: "Received" },
   "activity-missing": { path: "/app/activity", world: { history: "down" }, shows: "Stellar isn’t answering" },
   settings: { path: "/app/settings", shows: "Stellar testnet" },

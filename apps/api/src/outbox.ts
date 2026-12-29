@@ -19,6 +19,8 @@ export type OnFinished = (send: Send, result: Exclude<Result, "pending">, xlmRec
 const BY_SPONSOR: ReadonlySet<SendKind> = new Set(["open", "topup", "refund"]);
 /** These make us cover a reserve, which only the permits saved with them bring back. */
 const COVERING: ReadonlySet<SendKind> = new Set(["open", "restore"]);
+/** These send what XLM is left on an address to us. */
+const CLOSING: ReadonlySet<SendKind> = new Set(["close", "expire", "bury"]);
 /** The network says these before it uses a number up, and time can only make them go away. */
 const TOO_SOON = /tx_too_early|minseq_age/;
 const LIFETIME_SECONDS = 60;
@@ -71,8 +73,8 @@ export class Outbox {
 
   /** Saves an opening its owner already signed. */
   addOpening(loan: Loan, opening: Transaction): Send {
-    if (loan.kind === "open") opening.sign(this.#sponsor);
-    return this.#save(loan, loan.kind, opening);
+    if (loan.kind !== "restore") opening.sign(this.#sponsor);
+    return this.#save(loan, loan.kind === "restore" ? "restore" : "open", opening);
   }
 
   addPermit(loan: Loan, { kind, position, xdr }: SavedPermit): Send {
@@ -182,7 +184,7 @@ export class Outbox {
   }
 
   async #finish(send: Send, result: Exclude<Result, "pending">): Promise<Result> {
-    const closed = send.kind === "close" && result === "applied";
+    const closed = CLOSING.has(send.kind) && result === "applied";
     const received = closed ? await this.#chain.xlmReceived(send.hash, this.#sponsor.publicKey()) : 0n;
     this.#store.atomically(() => {
       this.#store.finishSend(send.id, result);

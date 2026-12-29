@@ -16,6 +16,7 @@ import { Frame, Page } from "./Frame.tsx";
 import { AgreePage, OPENING } from "./pages/AgreePage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
 import { ImportKeyPage } from "./pages/ImportKeyPage.tsx";
+import { RequestPages } from "./pages/RequestPages.tsx";
 import { SendPages } from "./pages/SendPages.tsx";
 import { KeyPage, SettingsPage } from "./pages/SettingsPages.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
@@ -133,6 +134,7 @@ function OtherSignIn() {
 
 function Opened({ status }: { status: AddressStatus }) {
   const { address, state } = status;
+  const signOut = useSignOut();
   const canReceive = state === "waiting" || state === "active";
   const home = <Navigate to="/app" replace />;
   return (
@@ -167,6 +169,7 @@ function Opened({ status }: { status: AddressStatus }) {
         }
       />
       <Route path="send/*" element={state === "active" ? <SendPages status={status} /> : home} />
+      <Route path="requests/*" element={state === "active" ? <RequestPages onSignOut={signOut} /> : home} />
       <Route path="activity" element={<ActivityPage status={status} />} />
       <Route path="settings" element={<SettingsPage address={address} />} />
       <Route path="settings/key" element={<KeyPage />} />
@@ -226,6 +229,8 @@ const TITLES: Record<string, string> = {
   "/app/send": "Send",
   "/app/send/review": "Check your payment",
   "/app/send/result": "Payment",
+  "/app/requests": "Requests",
+  "/app/requests/new": "New request",
   "/app/activity": "Activity",
   "/app/settings": "Settings",
   "/app/settings/key": "Export your key",
@@ -237,7 +242,8 @@ function usePageStart() {
   const { pathname } = useLocation();
   const shown = useRef(pathname);
   useEffect(() => {
-    document.title = `${TITLES[pathname] ?? "Wallet"} · bowrn`;
+    const other = pathname.startsWith("/app/requests/") ? "Request" : "Wallet";
+    document.title = `${TITLES[pathname] ?? other} · bowrn`;
   }, [pathname]);
   useEffect(
     () => () => {

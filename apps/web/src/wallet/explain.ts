@@ -28,6 +28,11 @@ const FAILURES: Partial<Record<BowrnErrorCode, Failure>> = {
     "This address is already open",
     "It was opened outside bowrn, in another Stellar wallet.",
   ),
+  too_many_invoices: stays(
+    "Ten requests are open",
+    "Cancel one, or wait until one is paid. Nothing was signed.",
+  ),
+  invoice_over: stays("This request takes no more USDC"),
   not_active: passes("Send turns on after your first deposit"),
   // What is typed was explained at its field before. These are for what only the SDK refuses.
   bad_amount: stays("Write an amount above zero, such as 8 or 1,000.50."),

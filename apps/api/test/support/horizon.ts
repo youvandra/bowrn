@@ -141,7 +141,9 @@ const page = (records: unknown[]) => ({
 function kindOf(transaction: Transaction): SendKind {
   const types = transaction.operations.map(({ type }) => type);
   if (types.includes("createAccount")) return "open";
-  if (types.includes("accountMerge")) return "close";
+  if (types.includes("accountMerge"))
+    return types.includes("payment") ? "close" : types.includes("changeTrust") ? "expire" : "bury";
+  if (types.join() === "payment,changeTrust") return "settle";
   if (types.includes("createClaimableBalance")) return "refund";
   if (types.includes("revokeAccountSponsorship"))
     return types.filter((type) => type === "payment").length === 2 ? "repay" : "handover";

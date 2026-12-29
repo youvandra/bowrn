@@ -1,5 +1,5 @@
 // The wallet, the service and Stellar's testnet, all real, used by clicking. With throwaway keys.
-// Run it with `npm run test:testnet:web` from the root. It takes about a minute.
+// Run it with `npm run test:testnet:web` from the root. It takes about two minutes.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { TESTNET } from "@bowrn/sdk";
@@ -21,7 +21,8 @@ const browser = await chromium.launch({ channel: "chrome" });
 
 try {
   await web.listen();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   page.on("pageerror", (error) => console.log(`page error: ${error.message}`));
   page.on("console", (message) => message.type() === "error" && console.log(`console: ${message.text()}`));
@@ -85,6 +86,37 @@ try {
   await press("Send 1.00 USDC");
   await title("1.00 USDC sent");
   pass("a saved key brings the address back, and it can pay", "1.75 left");
+
+  /** Asks for an amount and pays it with the test money of the payment page, 5 USDC at most. */
+  const ask = async (amount: string, purpose: string) => {
+    await page.goto(`http://localhost:${WEB_PORT}/app/requests/new`);
+    await page.getByLabel("Amount in USDC").fill(amount);
+    await page.getByLabel("What it is for").fill(purpose);
+    await press("Create Request");
+    const link = await page.getByRole("link", { name: "Payment page" }).getAttribute("href");
+    const payer = await context.newPage();
+    payer.setDefaultTimeout(60_000);
+    await payer.goto(link ?? "");
+    await payer.getByText(purpose).waitFor();
+    await payer.getByRole("button", { name: "Pay 5.00 Test USDC" }).click();
+    return payer;
+  };
+  const whole = await ask("5", "Logo design");
+  await whole.getByRole("heading", { name: "5.00 USDC paid" }).waitFor();
+  await page.getByText("Paid. It is in your address.").waitFor();
+  const receipt = await page.locator("a[href*='/tx/']").getAttribute("href");
+  await whole.close();
+  pass("a request is paid through its link, and both sides see it", receipt?.split("/").at(-1) ?? "");
+
+  const part = await ask("6", "Two hours of work");
+  await part.getByRole("heading", { name: "Pay 1.00 USDC" }).waitFor();
+  await press("Take 5.00 USDC");
+  await page.getByRole("dialog").getByRole("button", { name: "Take 5.00 USDC" }).click();
+  await page.getByText("You closed it before all of it arrived.").waitFor();
+  await part.getByRole("heading", { name: "This request is closed" }).waitFor();
+  await page.goto(`http://localhost:${WEB_PORT}/app`);
+  await page.getByText("11.75").first().waitFor();
+  pass("a request that is paid short can be taken as it is", "11.75 left");
 } catch (error) {
   const shown = await browser.contexts()[0]?.pages()[0]?.locator("body").innerText();
   console.log(`The screen showed:\n${shown}`);

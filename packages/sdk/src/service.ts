@@ -1,6 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk";
 import { z } from "zod";
 import { BowrnError, isErrorCode } from "./errors.ts";
+import { INVOICE_VERSION, type InvoiceOffer } from "./invoice.ts";
 import { parseAmount } from "./money.ts";
 import type { Offer } from "./offer.ts";
 import { PERMIT_VERSION } from "./permits.ts";
@@ -19,17 +20,20 @@ const termsShape = z.object({
   idleSeconds: seconds,
   graceSeconds: seconds,
 });
+const offerId = z.string().min(1).max(100);
+const base = z
+  .string()
+  .regex(/^[1-9]\d{0,18}$/)
+  .refine((text) => BigInt(text) < 1n << 63n);
+const opening = z.string().max(10_000);
 const offerShape = z.object({
-  id: z.string().min(1).max(100),
+  id: offerId,
   kind: z.enum(["open", "restore"]),
   permitVersion: z.number().int(),
   sponsor: address,
-  base: z
-    .string()
-    .regex(/^[1-9]\d{0,18}$/)
-    .refine((text) => BigInt(text) < 1n << 63n),
+  base,
   notBefore: seconds,
-  opening: z.string().max(10_000),
+  opening,
   terms: termsShape,
 });
 const statusShape = z.object({
@@ -55,6 +59,31 @@ const statusShape = z.object({
     }),
   ),
 });
+const invoiceOfferShape = z.object({
+  id: offerId,
+  version: z.number().int(),
+  sponsor: address,
+  base,
+  dueAt: seconds,
+  opening,
+});
+const invoiceShape = z.object({
+  address,
+  payee: address,
+  amount,
+  /** What has arrived. It stays after the money went on to the payee. */
+  received: amount,
+  /** `taken`: its payee closed it with less than the whole amount. `closed`: nothing ever arrived. */
+  state: z.enum(["open", "paid", "taken", "closed"]),
+  /** Which key of the payee it belongs to. */
+  number: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime(),
+  /** It closes after this if nothing has arrived. */
+  dueAt: z.iso.datetime(),
+  /** The transaction that paid the payee. */
+  hash: hash.optional(),
+});
+const invoicesShape = z.object({ invoices: z.array(invoiceShape), next: z.number().int().nonnegative() });
 const openingsShape = z.object({ openings: z.enum(["accepting", "full", "paused"]) });
 const testPaymentShape = z.object({ from: address, hash });
 /** `retryAfter` counts seconds from now, so a clock that is wrong here does not matter. */
@@ -65,6 +94,16 @@ const failureShape = z.object({
 });
 
 export type AddressStatus = z.infer<typeof statusShape>;
+export type Invoice = z.infer<typeof invoiceShape>;
+/** What is asked of the service for an invoice. */
+export interface InvoiceWish {
+  payee: string;
+  address: string;
+  /** Which key of the payee the address belongs to. */
+  number: number;
+  amount: string;
+  payWithinSeconds: number;
+}
 export type Openings = z.infer<typeof openingsShape>["openings"];
 export type TestPayment = z.infer<typeof testPaymentShape>;
 
@@ -72,6 +111,24 @@ export interface ServiceOptions {
   url: string;
   /** Extra headers for each request, such as a signed-in user's token. */
   headers?: () => Promise<Record<string, string>>;
+}
+
+/** How long to stay in line for an opening. Each one ahead takes about six seconds. */
+const LINE_PATIENCE_MS = 180_000;
+
+/** Repeats a request for an offer while others are ahead. */
+export async function inLine<T>(ask: () => Promise<T>, onBusy?: () => void): Promise<T> {
+  const giveUpAt = Date.now() + LINE_PATIENCE_MS;
+  for (;;) {
+    try {
+      return await ask();
+    } catch (error) {
+      const isBusy = error instanceof BowrnError && error.code === "busy";
+      if (!isBusy || Date.now() >= giveUpAt) throw error;
+      onBusy?.();
+      await pause(1_000);
+    }
+  }
 }
 
 const TIMEOUT_MS = 20_000;
@@ -113,6 +170,32 @@ export class Service {
     if (status.address !== forAddress)
       throw new BowrnError("unavailable", { detail: "answer for another address" });
     return status;
+  }
+
+  invoiceOffer(wish: InvoiceWish): Promise<InvoiceOffer> {
+    return this.#request(invoiceOfferShape, "/v1/invoices/offers", { ...wish, version: INVOICE_VERSION });
+  }
+
+  /** Safe to repeat, like `accept`. */
+  acceptInvoice(accepted: {
+    offerId: string;
+    address: string;
+    signatures: string[];
+    approval: string;
+  }): Promise<Invoice> {
+    return this.#request(invoiceShape, "/v1/invoices", accepted);
+  }
+
+  async invoice(ofAddress: string): Promise<Invoice> {
+    const invoice = await this.#request(invoiceShape, `/v1/invoices/${ofAddress}`);
+    if (invoice.address !== ofAddress)
+      throw new BowrnError("unavailable", { detail: "answer for another address" });
+    return invoice;
+  }
+
+  /** The newest invoices of an address, and the number of its next one. */
+  invoices(payee: string): Promise<{ invoices: Invoice[]; next: number }> {
+    return this.#request(invoicesShape, `/v1/payees/${payee}`);
   }
 
   /** Sent once: a repeat would send test money twice. */

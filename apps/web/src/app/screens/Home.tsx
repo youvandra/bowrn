@@ -7,6 +7,7 @@ import { type Block, Button, ButtonLink } from "../../ui/Button.tsx";
 import { Days } from "../../ui/Days.tsx";
 import { Explained } from "../../ui/Explained.tsx";
 import { Facts } from "../../ui/Facts.tsx";
+import { Live } from "../../ui/Live.tsx";
 import { Panel } from "../../ui/Panel.tsx";
 import { reminderOf } from "../calendar.ts";
 import { Page } from "../Frame.tsx";
@@ -23,6 +24,8 @@ interface HomeProps {
   notice: ReactNode;
   /** A way to try the wallet, where there is test money. */
   trial: ReactNode;
+  /** What this address has asked for. */
+  requests: ReactNode;
   /** Something worth doing when there is time. */
   reminder: ReactNode;
   activity: ReactNode;
@@ -31,7 +34,7 @@ interface HomeProps {
 }
 
 /** What the address holds and what can be done with it. */
-export function HomeScreen({ status, fee, notice, trial, reminder, activity, hasMore }: HomeProps) {
+export function HomeScreen({ status, fee, notice, trial, requests, reminder, activity, hasMore }: HomeProps) {
   const isPaid = Number(status.usdc) >= Number(fee);
   const { title, text, actions } = describe(status, isPaid);
   return (
@@ -40,6 +43,7 @@ export function HomeScreen({ status, fee, notice, trial, reminder, activity, has
       {notice}
       {actions}
       {!isPaid && trial}
+      {requests}
       {reminder}
       {status.state === "waiting" && !isPaid && <Wait {...status} fee={fee} />}
       <div className="mt-8 mb-2 flex min-h-11 items-center justify-between">
@@ -97,14 +101,6 @@ function describe(status: AddressStatus, isPaid: boolean): Record<"title" | "tex
     }
   }
 }
-
-/** Something that is going on by itself, with a light that shows it. */
-const Live = ({ children }: { children: string }) => (
-  <p role="status" className="flex items-center gap-2.5">
-    <span className="live size-2.5 rounded-full bg-green" aria-hidden />
-    {children}
-  </p>
-);
 
 /** The XLM every Stellar address keeps locked: 1 for the address and 0.5 for USDC. */
 const RESERVE = toUnits("1.5");

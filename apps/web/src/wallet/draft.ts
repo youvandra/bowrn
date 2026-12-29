@@ -63,15 +63,18 @@ export function readAmount(typed: string): string | undefined {
   return /^\d{1,12}(\.\d{1,7})?$/.test(text) ? text : undefined;
 }
 
-function problemOfAmount(typed: string, available: string): string | undefined {
+/** Without `available` any amount will do. */
+export function problemOfAmount(typed: string, available?: string): string | undefined {
   const read = readAmount(typed);
-  if (read !== undefined && toUnits(read) > toUnits(available)) return "That is more than you have.";
+  const isTooMuch = read !== undefined && available !== undefined && toUnits(read) > toUnits(available);
+  if (isTooMuch) return "That is more than you have.";
   if (typed === "" || (read !== undefined && toUnits(read) === 0n))
     return "Write an amount above zero, such as 8 or 1,000.50.";
   if (read !== undefined) return undefined;
   if (/[^\d.,]/.test(typed)) return "Write only the number, such as 8 or 1,000.50.";
   if (/^[\d,]*\.\d{8,}$/.test(typed)) return "USDC has 7 decimals at most.";
-  if (/^\d{13,}(\.\d*)?$/.test(typed)) return "That is more than you have.";
+  if (/^\d{13,}(\.\d*)?$/.test(typed))
+    return available ? "That is more than you have." : "That is too much for one request.";
   return "Write decimals with a point, such as 1.50.";
 }
 

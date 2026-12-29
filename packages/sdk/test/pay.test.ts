@@ -23,7 +23,7 @@ function setup({ payer = {}, receiver = {} }: { payer?: Funding; receiver?: Fund
   ledger.fund(signer.address, { xlm: "1.6", usdc: "10", ...payer });
   if (receiver) ledger.fund(shop, { usdc: "0", ...receiver });
   const service = new Service({ url: "http://127.0.0.1:9" });
-  const account = new Account({ signer, network: TESTNET, ledger, service });
+  const account = new Account({ signer, network: TESTNET, ledger, service, sponsor: shop });
   const received = async () => (await ledger.account(shop))?.usdc?.balance;
   return { ledger, signer, account, received };
 }

@@ -21,6 +21,7 @@ The [documentation](https://bowrn.youvan.dev/docs) has a quickstart that runs as
 | [opening.ts](src/opening.ts) | builds the transaction that opens an address, and reads one            |
 | [permits.ts](src/permits.ts) | builds the ten permits                                                 |
 | [offer.ts](src/offer.ts)     | compares what the service proposes with what was built and agreed here |
+| [invoice.ts](src/invoice.ts) | builds an address for one payment, its permits and its key             |
 | [payment.ts](src/payment.ts) | builds a payment, and refuses one that could not arrive                |
 | [settle.ts](src/settle.ts)   | sends a payment until the ledger says what became of it                |
 

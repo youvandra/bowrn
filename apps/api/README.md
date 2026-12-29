@@ -47,9 +47,21 @@ Limits for one network address: 120 requests a minute, 40 offers an hour, 3 open
 | `POST /v1/offers`            | an opening to sign                                                                                                                  |
 | `POST /v1/addresses`         | takes the signatures and opens the address                                                                                          |
 | `GET /v1/addresses/:address` | its state, balances and events                                                                                                      |
-| `POST /v1/test-payments`     | 5 test USDC                                                                                                                         |
+| `POST /v1/invoices/offers`   | an address for one payment, to sign                                                                                                 |
+| `POST /v1/invoices`          | takes the signatures and opens it                                                                                                   |
+| `GET /v1/invoices/:address`  | its amount, what arrived, and its state. Anyone with the address may ask                                                            |
+| `GET /v1/payees/:address`    | the newest invoices of one address                                                                                                  |
+| `POST /v1/test-payments`     | 5 test USDC, or what an invoice still misses                                                                                        |
 | `GET /v1/bridge`             | whether a transfer from Base Sepolia can be finished now                                                                            |
 | `POST /v1/arrivals`          | follows a transfer from Base Sepolia to its end; safe to repeat                                                                     |
+
+## Invoices
+
+An invoice is an address for one payment. [invoices.ts](src/invoices.ts) decides what happens to it: the whole amount goes to its payee, and an empty one closes after its date. It is opened, saved, sent and recovered like every other address, and it takes one of the same places.
+
+- A part of the amount stays until the rest comes or the payee takes it. The service has no permit that moves a part.
+- The payee signs for each invoice, so nobody can fill the list of someone else. One address has ten open at most.
+- What an invoice is for never reaches the service. It is in the link, after the `#`.
 
 ## USDC from Base
 

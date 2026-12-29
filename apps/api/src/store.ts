@@ -1,17 +1,20 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { AddressStatus, Offer, Permit } from "@bowrn/sdk/protocol";
+import type { AddressStatus, InvoicePermit, Offer, Permit } from "@bowrn/sdk/protocol";
 
 /** `opening` has been sent and nobody knows yet. The last three are final and keep no permits. */
 type LoanState = "opening" | "waiting" | "frozen" | "active" | "closed" | "not_opened" | "replaced";
+
+/** What a loan needs to know about its opening. An invoice is a loan too: we cover its reserve and get it back. */
+export type Agreed = Pick<Offer, "id" | "base" | "notBefore" | "terms"> & { kind: Offer["kind"] | "invoice" };
 
 /** One opening of one address, with the terms and permits its owner signed. */
 export interface Loan {
   id: number;
   address: string;
   offerId: string;
-  kind: Offer["kind"];
+  kind: Agreed["kind"];
   base: string;
   notBefore: number;
   terms: Offer["terms"];
@@ -37,12 +40,28 @@ export interface Loan {
 
 export interface SavedPermit {
   position: number;
-  kind: Permit["kind"];
+  kind: Permit["kind"] | InvoicePermit["kind"];
   number: string;
   xdr: string;
 }
 
-export type SendKind = "open" | "restore" | "repay" | "freeze" | "close" | "handover" | "topup" | "refund";
+export type SendKind = Permit["kind"] | InvoicePermit["kind"] | "open" | "restore" | "topup" | "refund";
+
+/** The address of a loan that waits for one payment. */
+export interface Invoice {
+  loanId: number;
+  /** Who gets the money. */
+  payee: string;
+  amount: string;
+  /** Which key of the payee it uses. */
+  number: number;
+  /** The most that was seen on it. */
+  received: string;
+  /** Since when it takes no more payments. */
+  endedAt: number | undefined;
+  /** The transaction that passed the whole amount on. */
+  hash: string | undefined;
+}
 
 /** Something that was, or was about to be, sent to the network. Saved first, so it is never forgotten. */
 export interface Send {
@@ -108,6 +127,10 @@ const MIGRATIONS = [
      amount TEXT, minted TEXT, expiresAt INTEGER, retryAt INTEGER NOT NULL DEFAULT 0,
      attempts INTEGER NOT NULL DEFAULT 0) STRICT;
    CREATE INDEX open_arrivals ON arrivals(createdAt) WHERE state = 'open';`,
+  `CREATE TABLE invoices (
+     loanId INTEGER PRIMARY KEY REFERENCES loans(id), payee TEXT NOT NULL, amount TEXT NOT NULL,
+     number INTEGER NOT NULL, received TEXT NOT NULL DEFAULT '0.0000000', endedAt INTEGER, hash TEXT) STRICT;
+   CREATE INDEX invoices_by_payee ON invoices(payee, loanId);`,
 ];
 
 const readLoan = (row: Row): Loan => ({
@@ -131,6 +154,12 @@ const readArrival = (row: Row): Arrival => ({
   amount: (row.amount as string | null) ?? undefined,
   minted: (row.minted as string | null) ?? undefined,
   expiresAt: (row.expiresAt as number | null) ?? undefined,
+});
+
+const readInvoice = (row: Row): Invoice => ({
+  ...(row as unknown as Invoice),
+  endedAt: (row.endedAt as number | null) ?? undefined,
+  hash: (row.hash as string | null) ?? undefined,
 });
 
 /** Invitations are kept as hashes, so the database lists nobody's email. */
@@ -209,9 +238,9 @@ export class Store {
   }
 
   addLoan(
-    offer: Offer,
+    offer: Agreed,
     address: string,
-    permits: Permit[],
+    permits: (Permit | InvoicePermit)[],
     caller: Pick<Loan, "userId" | "origin">,
     now: number,
   ): Loan {
@@ -242,6 +271,38 @@ export class Store {
       }
       return this.loan(id);
     });
+  }
+
+  addInvoice(invoice: Pick<Invoice, "loanId" | "payee" | "amount" | "number">) {
+    const { loanId, payee, amount, number } = invoice;
+    const sql = "INSERT INTO invoices (loanId, payee, amount, number) VALUES (?, ?, ?, ?)";
+    this.#run(sql, loanId, payee, amount, number);
+  }
+  invoice(loanId: number): Invoice {
+    const row = this.#get("SELECT * FROM invoices WHERE loanId = ?", loanId);
+    if (!row) throw new Error(`Loan ${loanId} is not an invoice.`);
+    return readInvoice(row);
+  }
+  changeInvoice(loanId: number, values: Partial<Pick<Invoice, "received" | "endedAt" | "hash">>) {
+    this.#update("invoices", "loanId", loanId, values);
+  }
+  /** The newest invoices of an address that opened, newest first. */
+  invoicesOf(payee: string, most: number): { loan: Loan; invoice: Invoice }[] {
+    return this.#all(
+      `SELECT loanId FROM invoices JOIN loans ON loans.id = loanId
+       WHERE payee = ? AND state NOT IN ('opening', 'not_opened') ORDER BY loanId DESC LIMIT ?`,
+      payee,
+      most,
+    ).map(({ loanId }) => ({ loan: this.loan(Number(loanId)), invoice: this.invoice(Number(loanId)) }));
+  }
+  /** How many invoices of an address hold a reserve of ours, and the number of its next one. */
+  invoiceCount(payee: string): { open: number; next: number } {
+    const row = this.#get(
+      `SELECT count(*) FILTER (WHERE state IN ('opening', 'waiting')) AS open, max(number) AS last
+       FROM invoices JOIN loans ON loans.id = loanId WHERE payee = ? AND state <> 'not_opened'`,
+      payee,
+    );
+    return { open: Number(row?.open), next: row?.last == null ? 0 : Number(row.last) + 1 };
   }
 
   loan(id: number): Loan {
@@ -280,8 +341,8 @@ export class Store {
   places(since: number): { open: number; recent: number } {
     const row = this.#get(
       `SELECT count(*) FILTER (WHERE state IN ('opening', 'waiting', 'frozen')) AS open,
-              count(*) FILTER (WHERE kind = 'open' AND createdAt > ? AND state <> 'not_opened') AS recent
-       FROM loans WHERE kind = 'open' OR state <> 'opening'`,
+              count(*) FILTER (WHERE kind <> 'restore' AND createdAt > ? AND state <> 'not_opened') AS recent
+       FROM loans WHERE kind <> 'restore' OR state <> 'opening'`,
       since,
     );
     return { open: Number(row?.open), recent: Number(row?.recent) };
@@ -300,7 +361,8 @@ export class Store {
 
   /** Whether a user has opened an address other than this one. Each user has one, for good. */
   hasOtherAddress(userId: string, address: string): boolean {
-    const sql = "SELECT 1 FROM loans WHERE userId = ? AND address <> ? AND state <> 'not_opened'";
+    const sql = `SELECT 1 FROM loans
+                 WHERE userId = ? AND address <> ? AND kind <> 'invoice' AND state <> 'not_opened'`;
     return this.#get(sql, userId, address) !== undefined;
   }
   /** When the last of `limit` openings from one network address was, newest first. Undefined when there were fewer. */

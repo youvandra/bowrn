@@ -11,17 +11,19 @@ interface OpeningInputs {
   /** The account that sends it, at its current sequence: the sponsor for `open`, the address for `restore`. */
   source: Account;
   feePerOperation: string;
+  /** The most USDC it may hold. Without one it takes any amount. */
+  limit?: string | undefined;
 }
 
 export function buildOpening(kind: OpeningKind, inputs: OpeningInputs, network: Network): Transaction {
-  const { address, base, source, feePerOperation } = inputs;
+  const { address, base, source, feePerOperation, limit } = inputs;
   const { usdc } = network;
   const operations =
     kind === "open"
       ? [
           Operation.beginSponsoringFutureReserves({ sponsoredId: address }),
           Operation.createAccount({ destination: address, startingBalance: "0" }),
-          Operation.changeTrust({ asset: usdc, source: address }),
+          Operation.changeTrust({ asset: usdc, source: address, ...(limit && { limit }) }),
           Operation.endSponsoringFutureReserves({ source: address }),
           Operation.bumpSequence({ bumpTo: base, source: address }),
         ]
@@ -41,7 +43,7 @@ export function buildOpening(kind: OpeningKind, inputs: OpeningInputs, network: 
 export function readOpening(
   kind: OpeningKind,
   xdr: string,
-  expected: { address: string; sponsor: string; base: string; sequence?: string },
+  expected: { address: string; sponsor: string; base: string; sequence?: string; limit?: string },
   network: Network,
 ): Transaction | undefined {
   let parsed: ReturnType<typeof TransactionBuilder.fromXDR>;
@@ -55,11 +57,9 @@ export function readOpening(
   const previous = (BigInt(parsed.sequence) - 1n).toString();
   if (expected.sequence !== undefined && expected.sequence !== previous) return undefined;
   const feePerOperation = (BigInt(parsed.fee) / BigInt(parsed.operations.length || 1)).toString();
-  const ours = buildOpening(
-    kind,
-    { address: expected.address, base: expected.base, source: new Account(from, previous), feePerOperation },
-    network,
-  );
+  const { address, base, limit } = expected;
+  const inputs = { address, base, limit, source: new Account(from, previous), feePerOperation };
+  const ours = buildOpening(kind, inputs, network);
   return ours.toXDR() === withoutSignatures(parsed).toXDR() ? parsed : undefined;
 }
 

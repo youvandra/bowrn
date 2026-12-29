@@ -6,7 +6,7 @@ import { type SignedIn, useSignedIn } from "../session/session.ts";
 import { config } from "./config.ts";
 import { readHistory } from "./history.ts";
 
-const createBowrn = (headers?: SignedIn["headers"]) =>
+export const createBowrn = (headers?: SignedIn["headers"]) =>
   new Bowrn({
     url: config.api,
     sponsor: config.sponsor,

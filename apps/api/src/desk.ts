@@ -1,33 +1,43 @@
 import {
   type AddressStatus,
+  approvalOf,
   attachSignature,
   BowrnError,
   baseForLedger,
+  buildInvoicePermits,
   buildOpening,
   buildPermits,
   fromUnits,
   HANDOVER_XLM,
+  INVOICE_VERSION,
+  type Invoice,
+  type InvoiceOffer,
+  type InvoicePermit,
+  type InvoiceWish,
+  isAmount,
   type LedgerAccount,
   ledgerOfBase,
   type Offer,
   type OpeningKind,
   PERMIT_VERSION,
   type Permit,
+  parseAmount,
   pause,
   toUnits,
 } from "@bowrn/sdk/protocol";
-import { Account, Asset, Claimant, Operation, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Asset, Claimant, Keypair, Operation, type Transaction } from "@stellar/stellar-sdk";
 import type { Caller } from "./access.ts";
 import type { Backup } from "./backup.ts";
 import type { Chain, Snapshot } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { decide, isFrozen, type Step } from "./decide.ts";
 import { type Availability, Gate } from "./gate.ts";
+import { canTake, decideInvoice, stateOf } from "./invoices.ts";
 import { Line } from "./line.ts";
 import { type Log, reasonOf, short } from "./log.ts";
 import { type OnFinished, Outbox } from "./outbox.ts";
 import { Patience } from "./patience.ts";
-import type { Loan, Send, Store } from "./store.ts";
+import type { Agreed, Loan, Send, Store } from "./store.ts";
 
 /** An offer lives this many ledgers, about a minute. The SDK refuses more than 60. */
 const OFFER_LEDGERS = 12;
@@ -43,6 +53,13 @@ const LEDGER_LASTS = 60;
 const DISK_LASTS = 5;
 const MAX_WAIT_SECONDS = 3_600;
 const DAY = 86_400;
+/** Each open invoice locks a reserve of ours, so one address cannot have any number of them. */
+const MAX_OPEN_INVOICES = 10;
+const INVOICES_SHOWN = 50;
+/** XLM that was sent to an invoice by mistake goes on to its payee, unless sending it costs more. */
+const DUST = 100_000n;
+/** What the test money pays at once. */
+const TEST_PAYMENT = 50_000_000n;
 /** Pause after a burned permit, in ticks: ten minutes. */
 const BURN_TICKS = 120;
 /** How long an address or a send has to stay unseen before that is believed: ten minutes, and 50 seconds. */
@@ -56,10 +73,11 @@ const FEE_ROOM = 1_000_000n;
 type Moving = Exclude<Step, { do: "wait" | "end" | "hold" }>;
 
 interface Prepared {
-  offer: Offer;
+  offer: Agreed;
   address: string;
   opening: Transaction;
-  permits: Permit[];
+  permits: (Permit | InvoicePermit)[];
+  invoice?: { payee: string; amount: string; number: number };
 }
 
 interface Parts {
@@ -178,23 +196,7 @@ export class Desk {
 
     const { network, sponsor, terms } = this.#config;
     const sender = kind === "open" ? sponsor.publicKey() : address;
-    const [latest, account, source, fee] = await Promise.all([
-      this.#chain.latest(),
-      this.#chain.account(address),
-      this.#chain.account(sender),
-      this.#chain.feePerOperation(),
-    ]);
-    if (kind === "open" && account) throw new BowrnError("address_exists");
-    if (!source) throw new BowrnError(kind === "open" ? "unavailable" : "not_found");
-
-    const base = baseForLedger(latest.sequence + OFFER_LEDGERS);
-    const inputs = {
-      address,
-      base,
-      source: new Account(sender, source.sequence),
-      feePerOperation: String(fee),
-    };
-    const opening = buildOpening(kind, inputs, network);
+    const { latest, base, opening } = await this.#draft(kind, address, sender);
     const offer: Offer = {
       id: crypto.randomUUID(),
       kind,
@@ -207,9 +209,120 @@ export class Desk {
     };
     this.#remember(
       { offer, address, opening, permits: buildPermits({ ...offer, address }, network) },
-      latest.sequence,
+      latest,
     );
     return offer;
+  }
+
+  /** Builds an opening on the newest numbers. */
+  async #draft(kind: OpeningKind, address: string, sender: string, limit?: string) {
+    const [latest, account, source, fee] = await Promise.all([
+      this.#chain.latest(),
+      this.#chain.account(address),
+      this.#chain.account(sender),
+      this.#chain.feePerOperation(),
+    ]);
+    if (kind === "open" && account) throw new BowrnError("address_exists");
+    if (!source) throw new BowrnError(kind === "open" ? "unavailable" : "not_found");
+    const base = baseForLedger(latest.sequence + OFFER_LEDGERS);
+    const inputs = {
+      address,
+      base,
+      limit,
+      source: new Account(sender, source.sequence),
+      feePerOperation: String(fee),
+    };
+    return { latest: latest.sequence, base, opening: buildOpening(kind, inputs, this.#config.network) };
+  }
+
+  /** Proposes an address for one payment to an active address of ours. */
+  async offerInvoice(wish: InvoiceWish & { version: number }): Promise<InvoiceOffer> {
+    if (wish.version !== INVOICE_VERSION) throw new BowrnError("sdk_outdated");
+    const { address } = wish;
+    this.#requireInvoice(wish);
+    await this.#line.wait(address, () => !this.#outbox.isSponsorBusy());
+    try {
+      return await this.#inTurn(() => this.#prepareInvoice(wish));
+    } catch (error) {
+      this.#line.leave(address);
+      throw error;
+    }
+  }
+
+  #requireInvoice({ payee, address, amount }: Pick<InvoiceWish, "payee" | "address" | "amount">) {
+    if (!isAmount(parseAmount(amount))) throw new BowrnError("bad_amount");
+    this.#requireCurrent();
+    const owner = this.#store.loanOf(payee);
+    if (owner?.state !== "active" || owner.kind === "invoice") throw new BowrnError("not_active");
+    if (this.#store.invoiceCount(payee).open >= MAX_OPEN_INVOICES) throw new BowrnError("too_many_invoices");
+    this.#requireOpenable(address, "open");
+    this.#gate.require(seconds());
+  }
+
+  async #prepareInvoice(wish: InvoiceWish): Promise<InvoiceOffer> {
+    this.#requireInvoice(wish);
+    if (this.#outbox.isSponsorBusy()) throw new BowrnError("busy");
+    const { payee, address, number, payWithinSeconds } = wish;
+    const { network, terms } = this.#config;
+    const sponsor = this.#config.sponsor.publicKey();
+    const amount = fromUnits(toUnits(wish.amount));
+    const [{ latest, base, opening }, owner] = await Promise.all([
+      this.#draft("open", address, sponsor, amount),
+      this.#chain.account(payee),
+    ]);
+    if (!canTake(owner, amount)) throw new BowrnError("destination_no_usdc");
+    const id = crypto.randomUUID();
+    const dueAt = Math.floor(seconds()) + payWithinSeconds;
+    const permits = buildInvoicePermits({ address, sponsor, payee, amount, base, dueAt }, network);
+    const offer: Agreed = { id, kind: "invoice", base, notBefore: dueAt, terms };
+    this.#remember({ offer, address, opening, permits, invoice: { payee, amount, number } }, latest);
+    return { id, version: INVOICE_VERSION, sponsor, base, dueAt, opening: opening.toXDR() };
+  }
+
+  /** Opens an invoice. Its payee has to have signed for it too, or anyone could fill someone else's list. */
+  async acceptInvoice(
+    offerId: string,
+    address: string,
+    signatures: string[],
+    approval: string,
+    admit: (payee: string) => Promise<Caller>,
+  ): Promise<Invoice> {
+    const prepared = this.#offers.get(offerId);
+    const saved = this.#store.loanOfOffer(offerId);
+    const payee =
+      prepared?.invoice?.payee ?? (saved?.kind === "invoice" && this.#store.invoice(saved.id).payee);
+    if (!payee) throw new BowrnError("stale_offer");
+    if (prepared && !isApproved(prepared.opening, payee, approval)) throw new BowrnError("bad_signature");
+    await this.#open(offerId, address, signatures, await admit(payee));
+    return this.invoice(address);
+  }
+
+  invoice(address: string): Invoice {
+    const loan = this.#store.loanOf(address);
+    if (loan?.kind !== "invoice") throw new BowrnError("not_found");
+    if (loan.state === "opening") throw new BowrnError("unavailable", { detail: "the address is opening" });
+    return this.#describe(loan);
+  }
+
+  invoicesOf(payee: string): { invoices: Invoice[]; next: number } {
+    const invoices = this.#store.invoicesOf(payee, INVOICES_SHOWN).map(({ loan }) => this.#describe(loan));
+    return { invoices, next: this.#store.invoiceCount(payee).next };
+  }
+
+  #describe(loan: Loan): Invoice {
+    const invoice = this.#store.invoice(loan.id);
+    const { payee, amount, received, number, hash } = invoice;
+    return {
+      address: loan.address,
+      payee,
+      amount,
+      received,
+      state: stateOf(invoice),
+      number,
+      createdAt: iso(loan.createdAt),
+      dueAt: iso(loan.notBefore),
+      ...(hash && { hash }),
+    };
   }
 
   /** Opens or restores an address with its owner's signatures. Repeating it gives the same address, opened once. */
@@ -219,6 +332,12 @@ export class Desk {
     signatures: string[],
     caller: Caller,
   ): Promise<AddressStatus> {
+    if (this.#offers.get(offerId)?.invoice) throw new BowrnError("stale_offer");
+    await this.#open(offerId, address, signatures, caller);
+    return this.status(address);
+  }
+
+  async #open(offerId: string, address: string, signatures: string[], caller: Caller) {
     const loan = await this.#inTurn(async () => {
       const saved = this.#store.loanOfOffer(offerId);
       if (saved) return saved;
@@ -237,12 +356,11 @@ export class Desk {
     if (state === "not_opened") throw new BowrnError("stale_offer");
     if (state === "opening")
       throw new BowrnError("unavailable", { detail: "the ledger has not answered yet" });
-    return this.status(address);
   }
 
   async status(address: string): Promise<AddressStatus> {
     const loan = this.#store.loanOf(address);
-    if (!loan) throw new BowrnError("not_found");
+    if (!loan || loan.kind === "invoice") throw new BowrnError("not_found");
     if (loan.state === "opening") throw new BowrnError("unavailable", { detail: "the address is opening" });
     const account = loan.state === "closed" ? undefined : await this.#balancesOf(address);
     if (!account && (loan.state === "waiting" || loan.state === "frozen")) {
@@ -261,6 +379,16 @@ export class Desk {
       }),
       events: this.#store.events(address),
     };
+  }
+
+  /** How much test money an address gets. An invoice refuses more than what is missing on it. */
+  testAmount(address: string): string {
+    const loan = this.#store.loanOf(address);
+    if (loan?.kind !== "invoice") return fromUnits(TEST_PAYMENT);
+    const invoice = this.#store.invoice(loan.id);
+    const missing = toUnits(invoice.amount) - toUnits(invoice.received);
+    if (stateOf(invoice) !== "open" || missing <= 0n) throw new BowrnError("invoice_over");
+    return fromUnits(missing < TEST_PAYMENT ? missing : TEST_PAYMENT);
   }
 
   /** Test money is for addresses opened here, so the faucet is of no use to anyone else. */
@@ -296,7 +424,7 @@ export class Desk {
   ): { loan: Loan; send: Send } {
     const prepared = this.#offers.get(offerId);
     if (prepared?.address !== address) throw new BowrnError("stale_offer");
-    const { offer, opening, permits } = prepared;
+    const { offer, opening, permits, invoice } = prepared;
     const transactions = [opening, ...permits.map(({ transaction }) => transaction)];
     const signed =
       signatures.length === transactions.length &&
@@ -308,14 +436,16 @@ export class Desk {
     this.#line.leave(address);
     if (!signed) throw new BowrnError("bad_signature");
 
-    this.#requireCurrent();
-    this.#requireOpenable(address, offer.kind);
-    if (offer.kind === "open") {
-      this.#requirePlace(address, caller);
-      if (this.#outbox.isSponsorBusy()) throw new BowrnError("stale_offer");
+    if (invoice) this.#requireInvoice({ ...invoice, address });
+    else {
+      this.#requireCurrent();
+      this.#requireOpenable(address, offer.kind === "restore" ? "restore" : "open");
+      if (offer.kind === "open") this.#requirePlace(address, caller);
     }
+    if (offer.kind !== "restore" && this.#outbox.isSponsorBusy()) throw new BowrnError("stale_offer");
     return this.#store.atomically(() => {
       const loan = this.#store.addLoan(offer, address, permits, caller, Math.floor(seconds()));
+      if (invoice) this.#store.addInvoice({ ...invoice, loanId: loan.id });
       return { loan, send: this.#outbox.addOpening(loan, opening) };
     });
   }
@@ -382,6 +512,7 @@ export class Desk {
   }
 
   #look(loan: Loan, account: LedgerAccount | undefined, ledger: number): Step {
+    if (loan.kind === "invoice") return this.#lookAtInvoice(loan, account, ledger);
     if (account && account.sponsoredEntries > 0) {
       const frozen = isFrozen(loan, account);
       if (frozen && loan.frozenAt === undefined) loan.frozenAt = Math.floor(seconds());
@@ -395,6 +526,20 @@ export class Desk {
     return decide(loan, this.#store.permits(loan.id), { account, ledger, now: seconds() });
   }
 
+  #lookAtInvoice(loan: Loan, account: LedgerAccount | undefined, ledger: number): Step {
+    const invoice = this.#store.invoice(loan.id);
+    if (account && invoice.endedAt === undefined) {
+      const balance = account.usdc?.balance ?? 0n;
+      // Without its USDC line it is over. We did not do that, so its payee closed it.
+      if (!account.usdc) invoice.endedAt = Math.floor(seconds());
+      else if (balance > toUnits(invoice.received)) invoice.received = fromUnits(balance);
+      const { endedAt, received } = invoice;
+      this.#store.changeInvoice(loan.id, { endedAt, received });
+    }
+    const view = { account, ledger, now: seconds() };
+    return decideInvoice(loan, invoice, this.#store.permits(loan.id), view);
+  }
+
   /** Saves the next send. Returns nothing when the sponsor cannot do it now. */
   async #start(loan: Loan, step: Moving): Promise<Send | undefined> {
     if (step.do === "use") {
@@ -402,6 +547,11 @@ export class Desk {
       if (kind === "repay" && !(await this.#canSend(loan.terms.xlmReceived, loan.terms.fee)))
         return undefined;
       if (kind === "handover" && !(await this.#canSend(HANDOVER_XLM, "0"))) return undefined;
+      if (kind === "settle") {
+        const { payee, amount } = this.#store.invoice(loan.id);
+        // The permit would be used up without paying, so the money waits here until its payee can take it.
+        if (!canTake(await this.#chain.account(payee), amount)) return undefined;
+      }
       return this.#outbox.addPermit(loan, step.permit);
     }
     if (this.#outbox.isSponsorBusy()) return undefined;
@@ -432,12 +582,12 @@ export class Desk {
     const loan = this.#store.loan(id);
     if (!loan.refund || this.#pendingFor(id) || loan.retryAt > seconds() || this.#outbox.isSponsorBusy())
       return;
-    const claimants = [new Claimant(loan.address)];
-    const operation = Operation.createClaimableBalance({
-      asset: Asset.native(),
-      amount: loan.refund,
-      claimants,
-    });
+    const asset = Asset.native();
+    const amount = loan.refund;
+    const operation =
+      loan.kind === "invoice"
+        ? Operation.payment({ destination: this.#store.invoice(id).payee, asset, amount })
+        : Operation.createClaimableBalance({ asset, amount, claimants: [new Claimant(loan.address)] });
     await this.#outbox.deliver(await this.#outbox.addOwn(loan, "refund", [operation]), { isFirst: true });
   }
 
@@ -450,8 +600,11 @@ export class Desk {
     if (send.kind === "open" || send.kind === "restore") return this.#store.end(loan.id, "not_opened");
     if (send.kind === "topup") this.#store.change(loan.id, { toppedUp: false });
     // A freeze fails when a deposit came first. That deposit is settled next, so there is nothing to wait for.
-    if (send.kind === "freeze" && result === "failed") return;
+    if ((send.kind === "freeze" || send.kind === "expire") && result === "failed") return;
     if (result === "dead") return this.#backOff(loan);
+    // Its payee closed the invoice at the same moment. If it was something else, the next permit is there.
+    if (send.kind === "settle")
+      return this.#store.change(loan.id, { retryAt: Math.ceil(seconds() + this.#ticks(1)) });
     this.#store.change(loan.id, {
       burned: loan.burned + (send.kind === "repay" ? 1 : 0),
       retryAt: Math.ceil(seconds() + this.#ticks(BURN_TICKS)),
@@ -469,7 +622,16 @@ export class Desk {
     switch (kind) {
       case "open":
         this.#store.change(id, { state: "waiting" });
-        return record("address.opened");
+        return loan.kind === "invoice" ? undefined : record("address.opened");
+      case "settle": {
+        const endedAt = Math.floor(seconds());
+        return this.#store.changeInvoice(id, { hash, endedAt, received: this.#store.invoice(id).amount });
+      }
+      case "expire":
+      case "bury":
+        this.#end(loan, "closed");
+        if (xlmReceived >= DUST) this.#store.change(id, { refund: fromUnits(xlmReceived) });
+        return;
       case "restore": {
         const old = this.#store.loanOf(address);
         if (old && old.id !== id) this.#end(old, "replaced");
@@ -498,6 +660,8 @@ export class Desk {
 
   #end(loan: Loan, state: "active" | "closed" | "replaced") {
     this.#store.end(loan.id, state);
+    if (loan.kind === "invoice" && this.#store.invoice(loan.id).endedAt === undefined)
+      this.#store.changeInvoice(loan.id, { endedAt: Math.floor(seconds()) });
     this.#store.clear(alarmOf(loan.id));
     this.#balances.delete(loan.address);
     this.#missing.forget(loan.address);
@@ -578,6 +742,12 @@ export class Desk {
     this.#queue = result.catch(() => undefined);
     return result;
   }
+}
+
+/** Whether the payee signed for exactly this opening. */
+function isApproved(opening: Transaction, payee: string, approval: string): boolean {
+  const signature = Buffer.from(approval, "base64");
+  return signature.length === 64 && Keypair.fromPublicKey(payee).verify(approvalOf(opening), signature);
 }
 
 const nameOf = (step: Moving) => (step.do === "use" ? step.permit.kind : step.do);

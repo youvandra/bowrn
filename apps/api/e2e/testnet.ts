@@ -1,6 +1,6 @@
 // The real service on Stellar's testnet, with throwaway keys and seconds instead of days. On the way it is killed, its
 // database is deleted, and it goes on from the last encrypted copy. BOWRN_RELEASE names a built release to test instead.
-// Run it with `npm run test:testnet:api`. It takes about two minutes, because an offer lives for one.
+// Run it with `npm run test:testnet:api`. It takes about three minutes, because an offer lives for one.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,7 +8,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { type AddressStatus, Bowrn, type Limits, type Signer, TESTNET } from "@bowrn/sdk";
+import { type AddressStatus, Bowrn, type Invoice, type Limits, type Signer, TESTNET } from "@bowrn/sdk";
 import { Horizon, Keypair } from "@stellar/stellar-sdk";
 import { createStorage } from "../test/support/outside.ts";
 
@@ -69,7 +69,7 @@ async function until(condition: () => Promise<boolean>, seconds = 150) {
   const end = Date.now() + seconds * 1000;
   while (!(await condition())) {
     assert.ok(Date.now() < end, `waited ${seconds} s for ${condition}`);
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
   }
 }
 
@@ -103,6 +103,30 @@ async function used({ account, reach }: Awaited<ReturnType<typeof open>>) {
   assert.deepEqual({ usdc, xlm }, { usdc: "4.7500000", xlm: "1.6000000" });
   pass("a deposit pays the fee, after the database is lost and restored", events.at(-1)?.hash ?? "");
 }
+/** Three invoices of one address: paid in full, paid short and taken as it is, and never paid. */
+async function invoices({ account }: Awaited<ReturnType<typeof open>>) {
+  const paid = await account.createInvoice({ amount: "5" });
+  const short = await account.createInvoice({ amount: "6" });
+  const ignored = await account.createInvoice({ amount: "7", payWithinSeconds: 20 });
+  const reach = async ({ address }: Invoice, state: Invoice["state"]) => {
+    let seen: Invoice | undefined;
+    await until(async () => {
+      seen = await bowrn.invoice(address).catch(() => undefined);
+      return seen?.state === state;
+    });
+    return seen?.hash ?? address;
+  };
+  await bowrn.sendTestUsdc(paid.address);
+  pass("an invoice that is paid goes on to its payee", await reach(paid, "paid"));
+  await bowrn.sendTestUsdc(short.address);
+  const { status, hash } = await account.closeInvoice(short.address);
+  assert.equal(status, "confirmed");
+  await reach(short, "taken");
+  pass("an invoice that is paid short is taken by its payee", hash);
+  pass("an invoice that is never paid closes", await reach(ignored, "closed"));
+  // 4.75 were there, and 5 came from each of the two.
+  await until(async () => (await account.status()).usdc === "14.7500000");
+}
 async function unused({ reach }: Awaited<ReturnType<typeof open>>) {
   await reach("frozen");
   const { events } = await reach("closed");
@@ -121,7 +145,7 @@ try {
   await start();
   const [first, second, third] = [await open(), await open(), await open()];
   pass("three addresses open", first.account.address);
-  await Promise.all([used(first), unused(second), generous(third)]);
+  await Promise.all([used(first).then(() => invoices(first)), unused(second), generous(third)]);
   await until(async () => (await horizon.loadAccount(sponsor.publicKey())).num_sponsoring === 0);
   pass("the sponsor covers nobody any more", "num_sponsoring 0");
   const status = run("ctl.ts", ["status"], env);

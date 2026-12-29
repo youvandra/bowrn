@@ -1,4 +1,4 @@
-import type { AddressStatus, Terms } from "@bowrn/sdk";
+import type { AddressStatus, Invoice, Terms } from "@bowrn/sdk";
 import type { Page, Route } from "@playwright/test";
 import { Keypair } from "@stellar/stellar-sdk";
 
@@ -46,6 +46,24 @@ export const STATES = {
     events: [opened, event("address.closed", "2027-01-26T09:45:00.000Z")],
   },
 } satisfies Record<string, AddressStatus>;
+
+/** An address for one payment of 25 USDC to the person using the wallet. */
+const request = () => ({
+  address: Keypair.random().publicKey(),
+  payee: address,
+  amount: "25.0000000",
+  received: "0.0000000",
+  number: 0,
+  createdAt: "2026-12-29T09:40:00.000Z",
+  dueAt: "2027-01-05T09:40:00.000Z",
+});
+export const REQUESTS = {
+  open: { ...request(), state: "open" },
+  part: { ...request(), received: "24.0000000", state: "open" },
+  paid: { ...request(), received: "25.0000000", state: "paid", hash: "d".repeat(64) },
+  taken: { ...request(), received: "24.0000000", state: "taken" },
+  closed: { ...request(), state: "closed" },
+} satisfies Record<string, Invoice>;
 
 const account = (id: string, usdc: string, xlm = "1.6000000") => ({
   id,
@@ -111,6 +129,8 @@ export interface World {
   arrival: { state: string; amount?: string; hash?: string } | "down";
   /** Every transfer the service was told about. */
   arrivals: unknown[];
+  /** What the person has asked for, newest first. */
+  requests: Invoice[];
   /** Every payment that reached Stellar. */
   sent: string[];
 }
@@ -126,6 +146,7 @@ export async function createWorld(page: Page, given: Partial<World> = {}, isSign
     history: "there",
     payment: "applied",
     sent: [],
+    requests: [],
     isBridgeReady: true,
     arrival: { state: "leaving" },
     arrivals: [],
@@ -159,6 +180,13 @@ function answerService(route: Route, world: World) {
   };
   const answer = answers[path];
   if (answer) return answer();
+  if (path === "invoices/offers") return json(route, world.refusal, 503);
+  if (path.startsWith("payees/"))
+    return json(route, { invoices: world.requests, next: world.requests.length });
+  if (path.startsWith("invoices/")) {
+    const asked = world.requests.find((one) => path.endsWith(one.address));
+    return asked ? json(route, asked) : json(route, { code: "not_found" }, 404);
+  }
   if (world.status === "down") return route.abort();
   if (world.status === "silent") return undefined;
   return world.status ? json(route, world.status) : json(route, { code: "not_found" }, 404);

@@ -45,15 +45,8 @@ export async function checkOffer(offer: Offer, context: OfferContext): Promise<T
   if (offer.sponsor !== sponsor) throw new BowrnError("bad_offer", { detail: "unknown sponsor" });
 
   const [latest, account] = await Promise.all([ledger.latest(), ledger.account(address)]);
-  const ahead = ledgerOfBase(offer.base) - latest.sequence;
-  if ((BigInt(offer.base) & LOW_BITS) !== 0n || ahead > MAX_LEDGERS_AHEAD) {
-    throw new BowrnError("bad_offer", { detail: "starting number" });
-  }
-  // Its ledger went by while this client was asking, so the network would refuse the opening.
-  if (ahead < 1) throw new BowrnError("stale_offer");
-  if (Math.abs(offer.notBefore - (now + offer.terms.idleSeconds)) > CLOCK_TOLERANCE_SECONDS) {
-    throw new BowrnError("bad_offer", { detail: "closing date" });
-  }
+  checkBase(offer.base, latest.sequence);
+  checkDate(offer.notBefore, now + offer.terms.idleSeconds);
   if ((offer.kind === "restore") !== (account !== undefined)) {
     throw new BowrnError(account ? "address_exists" : "bad_offer");
   }
@@ -69,6 +62,22 @@ export async function checkOffer(offer: Offer, context: OfferContext): Promise<T
   if (Number(opening.fee) > MAX_FEE * opening.operations.length)
     throw new BowrnError("bad_offer", { detail: "network fee" });
   return [opening, ...buildPermits({ ...offer, address }, network).map(({ transaction }) => transaction)];
+}
+
+/** A starting number belongs to a ledger that comes soon. */
+export function checkBase(base: string, latest: number) {
+  const ahead = ledgerOfBase(base) - latest;
+  if ((BigInt(base) & LOW_BITS) !== 0n || ahead > MAX_LEDGERS_AHEAD) {
+    throw new BowrnError("bad_offer", { detail: "starting number" });
+  }
+  // Its ledger went by while this client was asking, so the network would refuse the opening.
+  if (ahead < 1) throw new BowrnError("stale_offer");
+}
+
+export function checkDate(offered: number, expected: number) {
+  if (Math.abs(offered - expected) > CLOCK_TOLERANCE_SECONDS) {
+    throw new BowrnError("bad_offer", { detail: "closing date" });
+  }
 }
 
 function checkConsent(offered: Terms, { terms, limits }: Consent) {

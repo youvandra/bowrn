@@ -5,8 +5,9 @@ import { type Network, TESTNET } from "./network.ts";
 import { checkOffer, type Offer } from "./offer.ts";
 import {
   type AddressStatus,
+  type Invoice,
+  inLine,
   type Openings,
-  pause,
   Service,
   type ServiceOptions,
   type TestPayment,
@@ -31,8 +32,6 @@ export type OpenRequest = Consent & {
 };
 
 const OFFER_ATTEMPTS = 4;
-/** How long to stay in line for an opening. Each one ahead takes about six seconds. */
-const LINE_PATIENCE_MS = 180_000;
 
 export class Bowrn {
   readonly #service: Service;
@@ -83,30 +82,20 @@ export class Bowrn {
     return this.#account(request.signer);
   }
 
+  /** An invoice, for whoever wants to pay it. Its address is all it takes. */
+  invoice(address: string): Promise<Invoice> {
+    return this.#service.invoice(address);
+  }
+
   /** Testnet only: has the service send test USDC to an address. */
   sendTestUsdc(address: string): Promise<TestPayment> {
     return this.#service.testPayment(address);
   }
 
-  /** Asks for an offer, and stays in line while others are ahead. */
-  async #offer(kind: Offer["kind"], address: string, onBusy?: () => void): Promise<Offer> {
-    const giveUpAt = Date.now() + LINE_PATIENCE_MS;
-    for (;;) {
-      try {
-        return await this.#service.offer(address, kind);
-      } catch (error) {
-        const isBusy = error instanceof BowrnError && error.code === "busy";
-        if (!isBusy || Date.now() >= giveUpAt) throw error;
-        onBusy?.();
-        await pause(1_000);
-      }
-    }
-  }
-
   async #agree(kind: Offer["kind"], { signer, onSigned, onBusy, ...consent }: OpenRequest): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
-        const offer = await this.#offer(kind, signer.address, onBusy);
+        const offer = await inLine(() => this.#service.offer(signer.address, kind), onBusy);
         if (offer.kind !== kind) throw new BowrnError("bad_offer", { detail: "another kind of offer" });
         const transactions = await checkOffer(offer, {
           address: signer.address,
@@ -138,6 +127,12 @@ export class Bowrn {
   }
 
   #account(signer: Signer): Account {
-    return new Account({ signer, network: this.#network, ledger: this.#ledger, service: this.#service });
+    return new Account({
+      signer,
+      network: this.#network,
+      ledger: this.#ledger,
+      service: this.#service,
+      sponsor: this.#sponsor,
+    });
   }
 }

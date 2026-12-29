@@ -11,7 +11,7 @@ export function ShareButton({ text, ...look }: ShareButtonProps) {
     navigator.share({ text }).catch((error: unknown) => {
       // The person closed the sheet.
       if (error instanceof DOMException && error.name === "AbortError") return;
-      toast.show({ tone: "problem", title: "Sharing did not work", text: "Copy the address and paste it." });
+      toast.show({ tone: "problem", title: "Sharing did not work", text: "Copy it and paste it instead." });
     });
   return (
     <Button {...look} onClick={() => void share()}>

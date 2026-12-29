@@ -1,13 +1,15 @@
 import type { AddressStatus } from "@bowrn/sdk";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Droplets, Hourglass, KeyRound } from "lucide-react";
+import { Droplets, HandCoins, Hourglass, KeyRound } from "lucide-react";
 import { useSignedIn } from "../../session/session.ts";
 import { Button, ButtonLink } from "../../ui/Button.tsx";
 import { Notice } from "../../ui/Notice.tsx";
+import { RowLink, Rows } from "../../ui/Row.tsx";
 import { Turning } from "../../ui/Turning.tsx";
 import { config } from "../../wallet/config.ts";
 import { showFailure, useLimit } from "../../wallet/failure.ts";
 import { savedPayment } from "../../wallet/payment.ts";
+import { useRequests } from "../../wallet/requests.ts";
 import { statusKey, useBowrn, useHistory, useTerms } from "../../wallet/wallet.ts";
 import { ActivityList, countOf, MissingPayments } from "../screens/Activity.tsx";
 import { HomeScreen } from "../screens/Home.tsx";
@@ -26,6 +28,7 @@ export function HomePage({ status }: { status: AddressStatus }) {
       fee={terms?.fee ?? "0.25"}
       notice={<Unanswered address={address} />}
       trial={config.isTestnet && state === "waiting" && <TestMoney address={address} />}
+      requests={state === "active" && <Requests />}
       reminder={state === "active" && isKeyUnsaved && <SaveKey />}
       activity={
         <>
@@ -35,6 +38,18 @@ export function HomePage({ status }: { status: AddressStatus }) {
       }
       hasMore={countOf(events, transfers) > RECENT}
     />
+  );
+}
+
+function Requests() {
+  const { data = [] } = useRequests();
+  const open = data.filter(({ state }) => state === "open").length;
+  return (
+    <Rows className="mt-6">
+      <RowLink icon={HandCoins} to="/app/requests" hint={open ? `${open} open` : "An exact amount"}>
+        Request
+      </RowLink>
+    </Rows>
   );
 }
 

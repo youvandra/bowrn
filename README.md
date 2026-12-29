@@ -28,7 +28,7 @@ bowrn has no smart contract, so there is no contract ID. Its three steps are cla
 
 The first two were made on the live website. The Return is from a test address, which waited one minute before its pause. The full 30 days have never run. [Every opening of the live service](https://stellar.expert/explorer/testnet/account/GCEBZD4MZE53FXBOCW5IL4M2M44O6V45HJWG62CSPG67SILXNNH6W3IP) is on the page of its sponsor account.
 
-To see all three happen now, run `npm ci` and `npm run test:testnet:api`. It takes two to three minutes, needs no keys and no browser, and prints the hash of each ending.
+To see all three happen now, run `npm ci` and `npm run test:testnet:api`. It takes about three minutes, needs no keys and no browser, and prints the hash of each ending.
 
 ## Who it is for
 
@@ -53,6 +53,8 @@ stateDiagram-v2
 3. **The Return.** An address nobody uses for 30 days is paused. A day later it closes, and the reserve goes back to bowrn. The owner owes nothing. Up to 0.25 USDC and 1 XLM left inside go to bowrn. An address with more than 1 XLM is handed to its owner in its place.
 
 **USDC from another chain can be the first deposit.** In the wallet, choose **Receive** and then **From Base**. We tried it on the live website with a new address that held 0 XLM. 2 USDC [left Base Sepolia](https://sepolia.basescan.org/tx/0xc47136c705d9e52041910bab8ca6c3d619c69ede945570e0720291c1bc897668) through Circle's CCTP and [arrived on Stellar](https://stellar.expert/explorer/testnet/tx/0c76b59ac30c9a91cd372e58e121b927510b001f93ed6dd30235f4c5d546bcee) 9 seconds later. After 10 more seconds the address was active with 1.6 XLM. A program signed that transfer. We then made one by hand with OKX Wallet, to an address that was already active: 2 USDC [left](https://sepolia.basescan.org/tx/0x28f65d9ec91b14fb9c89634c73ad8797f9d3b31cc7ec38d96772ca28111708cb) and [arrived](https://stellar.expert/explorer/testnet/tx/5f2133f54f738615095f59aa385888b5964c2ed5ef761cbf0a23363348ad7dc1) 12 seconds later. The service pays the network for the arrival, because a new address cannot. [bridge.ts](apps/api/src/bridge.ts) does this, and [cctp.ts](packages/sdk/e2e/cctp.ts) shows the same in one program without the service.
+
+**A request is an address for one payment.** Choose **Request** in the wallet, write the amount and share the link. bowrn opens an address that takes this much and no more. The payer needs no memo, and a second payment is refused by Stellar. The whole amount goes on to your own address by itself. If nobody pays, the address closes and its reserve comes back, the same way as above. When only a part arrives, you wait for the rest or take what is there, which works without the bowrn service too. [invoice.ts](packages/sdk/src/invoice.ts) builds it, and [the documentation](apps/web/content/bowrn.md#invoices) says what to watch for.
 
 ## Architecture
 
@@ -90,6 +92,8 @@ When an address opens, its owner signs ten transactions in advance. They are the
 | Bump sequence                        | ends every permit once the address carries its own reserve         | [permits.ts](packages/sdk/src/permits.ts)                                            |
 | Ledger bounds                        | refuse an opening that would land too late for its permits to work | [opening.ts](packages/sdk/src/opening.ts)                                            |
 | Trustline limit                      | pauses an address, so a late deposit is refused instead of lost    | [permits.ts](packages/sdk/src/permits.ts)                                            |
+|                                      | keeps a request at its exact amount                                | [invoice.ts](packages/sdk/src/invoice.ts)                                            |
+| Fee-bump transactions                | let the owner close a request whose address holds no XLM           | [invoice.ts](packages/sdk/src/invoice.ts)                                            |
 | Memo required (SEP-29)               | stops a payment without a memo to an address that asks for one     | [payment.ts](packages/sdk/src/payment.ts)                                            |
 
 ## What exists already
@@ -111,7 +115,7 @@ Paying reserves for new users is not new. What bowrn adds is an address that is 
 - **The SDK** builds the opening and the permits itself. If the service sends anything else, or worse terms than agreed, it signs nothing.
 - **The website** is the weak point. A hacked page could ask an owner to sign a payment. A strict content policy and a [way to take the page down](deploy/README.md) limit that.
 
-Every transaction that opens, settles or closes an address is saved before it is sent. The tests kill the service at three moments of each of the eight transactions that open, settle and close an address. The owner's money and the reserve come out right every time.
+Every transaction that opens, settles or closes an address is saved before it is sent. The tests kill the service at three moments of each of the twelve transactions that open, settle and close an address or a request. The owner's money and the reserve come out right every time.
 
 ## Use it from a program
 
@@ -160,14 +164,14 @@ To set up each part yourself, read [apps/api/README.md](apps/api/README.md) and 
 npm run verify
 ```
 
-It runs the linter, the types, 270 tests, a search for unused and copied code, and the build. GitHub runs the same on every push to `main`. The commands below use the real testnet or a real browser and are separate:
+It runs the linter, the types, 310 tests, a search for unused and copied code, and the build. GitHub runs the same on every push to `main`. The commands below use the real testnet or a real browser and are separate:
 
 | Command                       | What it does                                                                                  |
 | ----------------------------- | --------------------------------------------------------------------------------------------- |
 | `npm run test:screens`        | every page in Chrome, at four widths                                                          |
 | `npm run test:testnet`        | the SDK, killed and restarted                                                                 |
 | `npm run test:testnet:api`    | the service, its database lost                                                                |
-| `npm run test:testnet:web`    | the wallet: open, deposit, pay                                                                |
+| `npm run test:testnet:web`    | the wallet: open, deposit, pay, request                                                       |
 | `npm run test:testnet:cctp`   | USDC from Base Sepolia as the first deposit. It names an address that needs test ETH and USDC |
 | `npm run test:testnet:bridge` | the same through the wallet and the service                                                   |
 | `npm run test:quickstart`     | the quickstart, word for word, from an empty folder                                           |
@@ -183,7 +187,8 @@ git config core.hooksPath .githooks
 - Email sign-in and key export through Privy are written, but have never run with a real Privy app.
 - The live service has no backup and no alarms, because it holds test money only. The code for both is written and tested.
 - Addresses open one at a time, about six seconds each. Whoever comes at the same moment waits in line.
-- No withdrawal from a real exchange has been tried.
+- No withdrawal from a real exchange has been tried, to an address or to a request.
+- Anyone can send a little USDC to a request. The payer then has to send what is missing in place of the whole amount.
 - USDC from another chain works from Base Sepolia only. We tried it with OKX Wallet. MetaMask and other wallets are untested.
 - Nothing has run on mainnet. The service refuses to start there without sign-in, encrypted backups and a monitor.
 

@@ -13,7 +13,7 @@ interface Story {
   end: "active" | "closed";
   xlm?: bigint;
 }
-const STORIES: Record<SendKind, Story> = {
+const STORIES: Record<Exclude<SendKind, "settle" | "expire" | "bury">, Story> = {
   open: { settings: PATIENT, end: "active", xlm: 16_000_000n },
   repay: { settings: PATIENT, end: "active", xlm: 16_000_000n },
   restore: { settings: SLOW_CLOSE, end: "active", xlm: 16_000_000n },
@@ -29,7 +29,7 @@ const STORIES: Record<SendKind, Story> = {
   refund: { end: "closed" },
 };
 const MOMENTS = ["arrived", "applied", "answered"] as const;
-const cases = (Object.keys(STORIES) as SendKind[]).flatMap((kind) =>
+const cases = (Object.keys(STORIES) as (keyof typeof STORIES)[]).flatMap((kind) =>
   MOMENTS.map((moment) => ({ kind, moment })),
 );
 

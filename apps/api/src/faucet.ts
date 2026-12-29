@@ -11,7 +11,8 @@ import { Account, type Keypair, Operation, TransactionBuilder } from "@stellar/s
 import type { Log } from "./log.ts";
 import type { Store } from "./store.ts";
 
-const AMOUNT = "5";
+/** The most one payment can be. */
+const MOST_USDC = "5";
 /** Below this it is time to add some. */
 const LOW = toUnits("50");
 /** Payments in one transaction. The network allows 100. */
@@ -24,6 +25,7 @@ export interface TestPayment {
 }
 interface Request {
   to: string;
+  amount: string;
   resolve(payment: TestPayment): void;
   reject(error: unknown): void;
 }
@@ -49,9 +51,9 @@ export class Faucet {
     this.#log = parts.log;
   }
 
-  send(to: string): Promise<TestPayment> {
+  send(to: string, amount: string): Promise<TestPayment> {
     return new Promise((resolve, reject) => {
-      this.#waiting.push({ to, resolve, reject });
+      this.#waiting.push({ to, amount, resolve, reject });
       if (!this.#isSending) void this.#sendAll();
     });
   }
@@ -76,13 +78,13 @@ export class Faucet {
     if (!source) throw new Error("The faucet's account does not exist.");
     const left = source.usdc?.spendable ?? 0n;
     this.#watch(left);
-    const paid = requests.slice(0, Number(left / toUnits(AMOUNT)));
+    const paid = requests.slice(0, Number(left / toUnits(MOST_USDC)));
     for (const { reject } of requests.slice(paid.length))
       reject(new BowrnError("unavailable", { detail: "the test money is used up" }));
 
     // One address that cannot be paid would spoil the transaction for all of them.
     const checks = await Promise.allSettled(
-      paid.map(({ to }) => buildPayment(from, { to, amount: AMOUNT }, this.#network, this.#ledger)),
+      paid.map(({ to, amount }) => buildPayment(from, { to, amount }, this.#network, this.#ledger)),
     );
     const payable = paid.filter(({ reject }, index) => {
       const check = checks[index];
@@ -95,8 +97,8 @@ export class Faucet {
       fee: String(await this.#ledger.feePerOperation()),
       networkPassphrase: this.#network.passphrase,
     }).setTimeout(LIFETIME_SECONDS);
-    for (const { to } of payable)
-      builder.addOperation(Operation.payment({ destination: to, asset: this.#network.usdc, amount: AMOUNT }));
+    for (const { to, amount } of payable)
+      builder.addOperation(Operation.payment({ destination: to, asset: this.#network.usdc, amount }));
     const transaction = builder.build();
     transaction.sign(this.#key);
     const { status, hash } = await settle(transaction, this.#ledger);

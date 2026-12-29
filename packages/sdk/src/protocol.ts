@@ -1,6 +1,14 @@
 /** What the bowrn service shares with the client, so both build identical transactions. Not a public API. */
 export { BowrnError, type BowrnErrorCode } from "./errors.ts";
 export {
+  approvalOf,
+  buildInvoicePermits,
+  INVOICE_VERSION,
+  type InvoiceOffer,
+  type InvoicePermit,
+  isAmount,
+} from "./invoice.ts";
+export {
   type AccountRecord,
   horizonLedger,
   type Ledger,
@@ -22,7 +30,7 @@ export {
   type Permit,
   type PermitInputs,
 } from "./permits.ts";
-export { type AddressStatus, pause } from "./service.ts";
+export { type AddressStatus, type Invoice, type InvoiceWish, pause } from "./service.ts";
 export { settle } from "./settle.ts";
 export { attachSignature } from "./signer.ts";
 export type { Terms } from "./terms.ts";

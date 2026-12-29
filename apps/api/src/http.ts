@@ -17,6 +17,16 @@ const acceptBody = z.object({
   offerId: z.uuid(),
   signatures: z.array(z.string().max(100)).max(20),
 });
+const MONTH = 30 * 86_400;
+const invoiceOfferBody = z.object({
+  payee: address,
+  address,
+  number: z.number().int().min(0).max(1_000_000),
+  amount: z.string().max(30),
+  payWithinSeconds: z.number().int().min(1).max(MONTH),
+  version: z.number().int(),
+});
+const invoiceBody = acceptBody.extend({ approval: z.string().max(100) });
 const arrivalBody = z.object({
   address,
   /** The transaction on the other chain. */
@@ -41,6 +51,10 @@ const STATUS: Partial<Record<BowrnErrorCode, number>> = {
   destination_no_usdc: 409,
   rate_limited: 429,
   busy: 503,
+  bad_amount: 400,
+  not_active: 409,
+  invoice_over: 409,
+  too_many_invoices: 409,
   capacity_full: 503,
   paused: 503,
   stellar_unavailable: 503,
@@ -95,13 +109,33 @@ const ROUTES: Record<string, Handler> = {
     await access.admit(request, wanted);
     return desk.status(wanted);
   },
+  "POST /v1/invoices/offers": async ({ access, desk }, { request, body }) => {
+    const wish = parse(invoiceOfferBody, body);
+    const caller = await access.admit(request, wish.payee);
+    if (!desk.isInLine(wish.address)) access.countOffer(caller);
+    return desk.offerInvoice(wish);
+  },
+  "POST /v1/invoices": ({ access, desk }, { request, body }) => {
+    const { address, offerId, signatures, approval } = parse(invoiceBody, body);
+    return desk.acceptInvoice(offerId, address, signatures, approval, (payee) =>
+      access.admit(request, payee),
+    );
+  },
+  // Whoever pays has no sign-in. Everything in the answer is public on Stellar.
+  "GET /v1/invoices/:address": ({ desk }, { last }) => desk.invoice(parse(address, last)),
+  "GET /v1/payees/:address": async ({ access, desk }, { request, last }) => {
+    const payee = parse(address, last);
+    await access.admit(request, payee);
+    return desk.invoicesOf(payee);
+  },
   "POST /v1/test-payments": async ({ access, desk, faucet }, { request, body }) => {
     if (!faucet) throw new BowrnError("not_allowed", { detail: "no test money here" });
     const { address } = parse(testPaymentBody, body);
     const caller = await access.admit(request, address);
     desk.requireKnown(address);
+    const amount = desk.testAmount(address);
     access.countTestPayment(caller);
-    return faucet.send(address);
+    return faucet.send(address, amount);
   },
   "GET /v1/bridge": async ({ bridge }) => ({ ready: (await bridge?.isReady()) ?? false }),
   "POST /v1/arrivals": async ({ access, desk, bridge }, { request, body }) => {
@@ -132,7 +166,7 @@ async function answer(parts: Parts, request: IncomingMessage, response: ServerRe
 
   const path = (request.url ?? "/").split("?")[0] ?? "/";
   const last = path.split("/").at(-1) ?? "";
-  const name = `${request.method} ${path.replace(/^(\/v1\/addresses)\/[^/]+$/, "$1/:address")}`;
+  const name = `${request.method} ${path.replace(/^(\/v1\/(?:addresses|payees|invoices))\/(?!offers$)[^/]+$/, "$1/:address")}`;
   const handler = Object.hasOwn(ROUTES, name) ? ROUTES[name] : undefined;
   if (!handler) return reply(response, 404, { code: "no_route", message: "There is nothing here." });
   try {

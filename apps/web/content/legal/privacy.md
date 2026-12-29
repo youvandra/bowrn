@@ -7,6 +7,7 @@ What bowrn keeps, why, and for how long. This is a draft for the testnet beta.
 | What                                  | Why                                              | How long                    |
 | ------------------------------------- | ------------------------------------------------ | --------------------------- |
 | Your address and its signed permits   | to settle the first deposit or close the address | as long as the service runs |
+| A request: its amount and its date    | to pass the payment on to you                    | as long as the service runs |
 | A transfer you bring from Base        | to finish it on Stellar                          | as long as the service runs |
 | A salted hash of your network address | to limit how many addresses one place opens      | one day                     |
 
@@ -25,7 +26,7 @@ The service asks for no name and no email, and never receives your key.
 
 ## What your browser keeps
 
-{{#browser}}Your key, until you sign out or clear the browser. {{/browser}}A payment you are writing, until you send it or close the tab. A payment you signed, until it has an answer. A transfer from Base, until it has arrived. There is no analytics, and no advertising.
+{{#browser}}Your key, until you sign out or clear the browser. {{/browser}}A payment you are writing, until you send it or close the tab. A payment you signed, until it has an answer. A transfer from Base, until it has arrived. What your requests are for, until you sign out. That text is also in the link you share, so whoever has the link can read it, and the service never receives it. There is no analytics, and no advertising.
 
 ## Others who see something
 

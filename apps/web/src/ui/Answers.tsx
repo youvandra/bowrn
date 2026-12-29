@@ -2,6 +2,7 @@ import {
   Blocks,
   CircleHelp,
   Coins,
+  HandCoins,
   Hourglass,
   KeyRound,
   Lock,
@@ -53,6 +54,12 @@ export const HELP: Answer[] = [
     icon: Coins,
     question: "I sent less than 0.25 USDC",
     answer: "It waits in your address. Send turns on when the total reaches 0.25.",
+  },
+  {
+    icon: HandCoins,
+    question: "Someone paid less than I asked for",
+    answer:
+      "Open the request. You can wait for the rest, or take what is there and close it. Their link shows how much is missing.",
   },
   {
     icon: CircleHelp,

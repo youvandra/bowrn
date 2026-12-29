@@ -47,7 +47,8 @@ const FIRST_FREEZE = BigInt(ORDER.indexOf("freeze") + 1);
 export const HANDOVER_XLM = "0.5";
 const PAST_EVERY_PERMIT = BigInt(ORDER.length + 1);
 
-const slot = (base: string, index: bigint) => BigInt(base) + index * STRIDE;
+/** The number of a permit, counted from 1. */
+export const slotOf = (base: string, index: bigint) => (BigInt(base) + index * STRIDE).toString();
 
 /** The base belongs to one ledger, and the opening has to land before that ledger. */
 export const baseForLedger = (ledger: number) => (BigInt(ledger) << 32n).toString();
@@ -61,7 +62,7 @@ export function buildPermits(inputs: PermitInputs, network: Network): Permit[] {
   const takeOver = () => [
     Operation.revokeAccountSponsorship({ account: address, source: sponsor }),
     Operation.revokeTrustlineSponsorship({ account: address, asset: usdc, source: sponsor }),
-    Operation.bumpSequence({ bumpTo: slot(base, PAST_EVERY_PERMIT).toString() }),
+    Operation.bumpSequence({ bumpTo: slotOf(base, PAST_EVERY_PERMIT) }),
   ];
   const sendXlm = (amount: string) =>
     Operation.payment({ source: sponsor, destination: address, asset: Asset.native(), amount });
@@ -91,13 +92,13 @@ export function buildPermits(inputs: PermitInputs, network: Network): Permit[] {
 
   return ORDER.map((kind, index) => {
     const { after, idleSeconds, minTime } = rules[kind];
-    const source = new Account(address, (slot(base, BigInt(index + 1)) - 1n).toString());
+    const source = new Account(address, (BigInt(slotOf(base, BigInt(index + 1))) - 1n).toString());
     const builder = new TransactionBuilder(source, {
       fee: "100",
       networkPassphrase: network.passphrase,
       // Permits do not expire: an expired one would leave the reserve locked for good.
       timebounds: { minTime, maxTime: 0 },
-    }).setMinAccountSequence(slot(base, after).toString());
+    }).setMinAccountSequence(slotOf(base, after));
     if (idleSeconds > 0) builder.setMinAccountSequenceAge(BigInt(idleSeconds));
     for (const operation of operations[kind]()) builder.addOperation(operation);
     return { kind, transaction: builder.build() };

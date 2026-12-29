@@ -9,6 +9,9 @@ const PLACE = "<!-- page -->";
 const EMPTY = '<div id="root"></div>';
 const LOST = "/404";
 const WALLET = "/app";
+const PAY = "/pay";
+/** What these show depends on who looks, so they are written without content. */
+const EMPTY_PAGES = new Set([WALLET, PAY]);
 
 interface Written extends Page {
   /** The same page for programs. */
@@ -36,6 +39,11 @@ function pagesOf(mode: string): Record<string, Written> {
     "/docs": { ...PAGES["/docs"], markdown: "/bowrn.md" },
     ...Object.fromEntries(documents),
     [WALLET]: { title: "Wallet · bowrn", description: PAGES["/"].description, isHidden: true },
+    [PAY]: {
+      title: "Pay with USDC · bowrn",
+      description: "Someone asks you for USDC on Stellar. Pay from any wallet or exchange, without a memo.",
+      isHidden: true,
+    },
     [LOST]: { title: "Not found · bowrn", description: PAGES["/"].description, isHidden: true },
   };
 }
@@ -120,7 +128,7 @@ async function write(root: string, mode: string, folder: string, warn: (text: st
   const render = api && sponsor ? await renderer(root, mode) : undefined;
   if (!render) warn("No service or sponsor is set, so the pages have a head and no content.");
   for (const [path, page] of Object.entries(pagesOf(mode))) {
-    const content = render && path !== WALLET ? await render(path) : "";
+    const content = render && !EMPTY_PAGES.has(path) ? await render(path) : "";
     const html = template
       .replace(PLACE, () => headOf(path, page, site))
       .replace(EMPTY, () => `<div id="root">${content}</div>`);

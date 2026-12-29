@@ -21,6 +21,11 @@ export const ERRORS = {
   not_allowed: { retryable: false, message: "This sign-in may not use that address." },
   not_invited: { retryable: false, message: "Opening an address needs an invitation for now." },
   signed_out: { retryable: false, message: "The sign-in is missing or has expired. Sign in again." },
+  invoice_over: { retryable: false, message: "This invoice takes no more payments." },
+  too_many_invoices: {
+    retryable: false,
+    message: "This address has as many open invoices as it can. Close one first. Nothing was signed.",
+  },
   not_active: { retryable: false, message: "This address is not active, so it cannot pay." },
   capacity_full: {
     retryable: true,

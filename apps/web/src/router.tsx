@@ -55,6 +55,10 @@ export const routes: RouteObject[] = [
         path: "/app/*",
         lazy: () => import("./app/routes.tsx").then(({ AppRoutes: Component }) => ({ Component })),
       },
+      {
+        path: "/pay",
+        lazy: () => import("./pay/PayPage.tsx").then(({ PayPage: Component }) => ({ Component })),
+      },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

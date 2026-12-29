@@ -88,6 +88,7 @@ bowrn.connect({ signer }): Promise<Account>;                             // an a
 bowrn.account({ signer }): Account;                                      // the same without asking the service, for when it is down
 bowrn.terms(): Promise<Terms>;
 bowrn.openings(): Promise<"accepting" | "full" | "paused">;
+bowrn.invoice(address): Promise<Invoice>;                                // anyone may ask. Needs no signer
 bowrn.sendTestUsdc(address): Promise<{ from: string; hash: string }>; // testnet only
 
 account.address: string;
@@ -97,6 +98,9 @@ account.pay({ to, amount, memo? }): Promise<Payment>;
 account.checkPayment({ to, amount, memo? }): Promise<void>; // throws the reason it cannot be sent. Signs nothing
 account.preparePayment({ to, amount, memo? }): Promise<{ hash: string; xdr: string; submit(): Promise<Payment> }>;
 account.resumePayment(xdr): Promise<Payment>;
+account.createInvoice({ amount, payWithinSeconds?, onBusy? }): Promise<Invoice>; // a week unless you say otherwise
+account.invoices(): Promise<Invoice[]>;                                          // the newest first
+account.closeInvoice(address): Promise<Payment>;                                 // takes what arrived, or cancels it
 
 interface AddressStatus {
   address: string;
@@ -111,6 +115,17 @@ interface Payment {
   hash: string;
   status: "confirmed" | "failed" | "pending";
   expiresAt: string;
+}
+interface Invoice {
+  address: string; // pay this one
+  payee: string;
+  amount: string;
+  received: string;
+  state: "open" | "paid" | "taken" | "closed";
+  number: number;
+  createdAt: string;
+  dueAt: string;
+  hash?: string; // the transaction that passed the money on, once it is paid
 }
 interface Terms {
   fee: string;
@@ -254,6 +269,40 @@ Delete the file once the status is `confirmed` or `failed`. Send one prepared pa
 
 An exchange often needs a memo to credit you. The types are `text`, `id` and `hash`. If the receiver requires one, `pay` refuses with `memo_required` before it signs.
 
+## Invoices
+
+An address for one payment. Whoever pays it needs no memo, because the address says what the payment is for.
+
+```js
+const invoice = await account.createInvoice({ amount: "25.00", payWithinSeconds: 7 * 86_400 });
+console.log("pay", invoice.amount, "USDC to", invoice.address);
+
+const { state, received } = await bowrn.invoice(invoice.address);
+```
+
+The account has to be `active`. The invoice costs nothing, and bowrn covers the reserve of its address until it closes. It opens like any other address, in about six seconds.
+
+| What is paid          | What happens                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------- |
+| the exact amount      | it goes on to your address by itself, and the invoice is `paid`                        |
+| more than the amount  | Stellar refuses it, and it stays with the payer                                        |
+| a second payment      | Stellar refuses it, and it stays with the payer                                        |
+| less than the amount  | it waits for the rest, also after `dueAt`. `closeInvoice` takes what is there: `taken` |
+| nothing until `dueAt` | the address closes, a later payment is refused, and the invoice is `closed`            |
+
+### What to know before you use one
+
+- **The exact amount has to arrive.** An exchange that takes its fee out of a withdrawal sends too little. Ask the payer to add the fee.
+- **Anyone can send a little to it.** Then the whole amount no longer fits, and the payer has to send what is missing. `amount` less `received` is the missing part.
+- **Do not send money back to the address it came from.** An exchange pays from an address that many people share. Ask the payer where to send it.
+- One address has ten open invoices at most. An open invoice counts as an open address for the [limits](#limits).
+
+### Its key
+
+The key of an invoice is made from a signature of your own key and the invoice's number. It is never saved or sent, and whoever has your key can make it again. A signer that gives another signature each time ends in `bad_signature`.
+
+You sign eight permits when an invoice opens. All they can do is pay the whole amount to you, or close the address while no USDC is in it. `closeInvoice` goes straight to Stellar and uses a little of your XLM, so it works while the bowrn service is down.
+
 ## Errors
 
 Every failure has a code, and says whether the same call can succeed later.
@@ -289,7 +338,11 @@ The testnet service is at `{{api}}`. Bodies and answers are JSON.
 | `POST /v1/offers`             | an opening to sign                                                                                                                  |
 | `POST /v1/addresses`          | takes the signatures and opens the address                                                                                          |
 | `GET /v1/addresses/{address}` | state, balances and events                                                                                                          |
-| `POST /v1/test-payments`      | sends 5 test USDC                                                                                                                   |
+| `POST /v1/invoices/offers`    | an invoice to sign                                                                                                                  |
+| `POST /v1/invoices`           | takes the signatures and opens the invoice                                                                                          |
+| `GET /v1/invoices/{address}`  | one invoice                                                                                                                         |
+| `GET /v1/payees/{address}`    | the newest invoices of an address                                                                                                   |
+| `POST /v1/test-payments`      | sends 5 test USDC, or what an invoice still misses if that is less                                                                  |
 
 ```bash
 curl {{api}}/v1/terms
@@ -309,7 +362,7 @@ There are no webhooks. Ask for the address again, every two seconds at most.
 
 ### Limits
 
-For each network address: 120 requests a minute, 40 offers an hour, 10 new addresses and 5 test payments a day. Everybody together gets 100 test payments a day. Beyond that the answer is `rate_limited`, and `error.retryAt` is the time when the same call works again.
+For each network address: 120 requests a minute, 40 offers an hour, 10 new addresses with invoices counted in, and 5 test payments a day. Everybody together gets 100 test payments a day. Beyond that the answer is `rate_limited`, and `error.retryAt` is the time when the same call works again.
 
 ## Testnet
 
@@ -351,6 +404,7 @@ What you trust when you use bowrn, and what you do not have to.
 ### Trusted to the service
 
 - To use the opening fee permit when a deposit arrives. If the service is down, the deposit waits in your address and you cannot pay until it is back.
+- To pass a paid invoice on to you. If the service is down, `closeInvoice` takes the money without it.
 - To hand an unused address with more than 1 XLM to its owner, where it could close it. See [Concepts](#xlm-in-an-unused-address).
 
 ### Trusted to others
@@ -361,7 +415,7 @@ What you trust when you use bowrn, and what you do not have to.
 
 ### How it is tested
 
-The suite runs against a stand-in for Stellar that loses answers and falls behind. It kills the service at three moments of each kind of transaction it sends, 24 cases in all, and expects the same end every time. On the real testnet, a program that uses the SDK is killed after opening and again while paying, and ends with one address and one payment.
+The suite runs against a stand-in for Stellar that loses answers and falls behind. It kills the service at three moments of each kind of transaction it sends, 36 cases in all, and expects the same end every time. On the real testnet, a program that uses the SDK is killed after opening and again while paying, and ends with one address and one payment.
 
 ### Limits
 
