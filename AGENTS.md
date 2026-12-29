@@ -102,7 +102,7 @@ The live service answers too. `reserves` counts the addresses it covers now, and
 curl -s https://bowrn.youvan.dev/api/v1/status
 ```
 
-`closed` is 0 there because the live service is only days old and its addresses close after 30 unused days.
+`closed` counts the addresses of requests that ended. No unused address has closed there yet, because that takes 30 days and the live service is only days old.
 
 ## Where each claim is in the code
 
