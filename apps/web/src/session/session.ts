@@ -12,6 +12,8 @@ export interface EmailSignIn {
 export interface DeviceSignIn {
   by: "device";
   start(): void;
+  /** Goes on with a key that was saved. Answers false where another window has put a different key here. */
+  restore(key: string): boolean;
 }
 
 export interface SignedIn {

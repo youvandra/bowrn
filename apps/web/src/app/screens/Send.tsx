@@ -1,8 +1,6 @@
 import type { PaymentRequest } from "@bowrn/sdk";
 import {
   ArrowRight,
-  ClipboardPaste,
-  ClipboardX,
   Coins,
   Fuel,
   History,
@@ -21,9 +19,9 @@ import { Facts } from "../../ui/Facts.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { Notice } from "../../ui/Notice.tsx";
 import { Panel } from "../../ui/Panel.tsx";
+import { PasteButton } from "../../ui/PasteButton.tsx";
 import { RowButton, Rows } from "../../ui/Row.tsx";
 import { Turning } from "../../ui/Turning.tsx";
-import { toast } from "../../ui/toast.ts";
 import {
   type Draft,
   type DraftErrors,
@@ -85,19 +83,6 @@ export function SendScreen({ payer, draft: initial, errors, notice, isBusy, onEr
     if (!draft[field] || errors[field]) return;
     put(field === "to" ? { to: tidyAddress(draft.to) } : {}, field);
   };
-  const paste = async () => {
-    try {
-      const to = tidyAddress(await navigator.clipboard.readText());
-      if (!to) return toast.show({ tone: "info", icon: ClipboardX, title: "There is nothing to paste" });
-      put({ to }, "to");
-    } catch {
-      toast.show({
-        tone: "problem",
-        title: "Your browser blocks pasting",
-        text: "Press and hold the field, and paste there.",
-      });
-    }
-  };
   return (
     <form
       ref={form}
@@ -139,11 +124,7 @@ export function SendScreen({ payer, draft: initial, errors, notice, isBusy, onEr
               else change({ to: target.value });
             }}
             onBlur={() => leave("to")}
-            beside={
-              <Button look="quiet" aria-label="Paste" title="Paste" onClick={() => void paste()}>
-                <ClipboardPaste aria-hidden />
-              </Button>
-            }
+            beside={<PasteButton onText={(text) => put({ to: tidyAddress(text) }, "to")} />}
           />
           <Field
             label="Amount in USDC"

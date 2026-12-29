@@ -1,6 +1,6 @@
 import { ArrowRight, Hourglass, KeyRound, Trash2, Waypoints } from "lucide-react";
 import { useState } from "react";
-import { type Block, Button } from "../../ui/Button.tsx";
+import { type Block, Button, ButtonLink } from "../../ui/Button.tsx";
 import { Field } from "../../ui/Field.tsx";
 import { Notice } from "../../ui/Notice.tsx";
 import { Points } from "../../ui/Points.tsx";
@@ -100,7 +100,7 @@ export const EmailSignInScreen = ({
     </Page>
   );
 
-/** There is no one to sign in here, so without a free place there is nothing to start. */
+/** Without a free place nobody can start, but whoever saved a key can still go on. */
 export const DeviceSignInScreen = ({ block, onStart }: { block: Block | undefined; onStart: () => void }) => (
   <Page title="Try it with test money">
     <Points
@@ -110,11 +110,14 @@ export const DeviceSignInScreen = ({ block, onStart }: { block: Block | undefine
         [Trash2, "Clearing the browser deletes it"],
       ]}
     />
-    <div className="mt-8 grid">
+    <div className="mt-8 grid gap-2.5">
       <Button onClick={onStart} block={block}>
         Start
         <ArrowRight aria-hidden />
       </Button>
+      <ButtonLink to="/app/signin/key" look="quiet">
+        <KeyRound aria-hidden />I Have a Key
+      </ButtonLink>
     </div>
   </Page>
 );

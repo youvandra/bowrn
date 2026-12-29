@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { ERRORS } from "../../../packages/sdk/src/errors.ts";
-import { address, createWorld, STATES, shop } from "./world.ts";
+import { address, createWorld, STATES, savedKey, shop } from "./world.ts";
 
 async function pay(page: Page, amount = "8") {
   await page.goto("/app/send");
@@ -151,6 +151,90 @@ test("signing out warns before it deletes the only key", async ({ page }) => {
   await page.getByRole("button", { name: "Delete Key" }).click();
   await expect(page.getByRole("heading", { name: "Try it with test money" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("bowrn.testnet-key"))).toBeNull();
+});
+
+const heldKey = (page: Page) => page.evaluate(() => localStorage.getItem("bowrn.testnet-key"));
+
+test("a saved key brings its address back, and never leaves the browser", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Also while there is no place for a new address.
+  await createWorld(page, { openings: "full" }, false);
+  const requests: string[] = [];
+  page.on("request", (request) =>
+    requests.push(`${request.url()} ${JSON.stringify(request.headers())} ${request.postData() ?? ""}`),
+  );
+  await page.goto("/app");
+  await page.getByRole("link", { name: "I Have a Key" }).click();
+  // Copied in two lines, as from a note.
+  await page.evaluate(
+    (text) => navigator.clipboard.writeText(text),
+    `${savedKey.slice(0, 28)}\n${savedKey.slice(28)} `,
+  );
+  await page.getByRole("button", { name: "Paste" }).click();
+  await expect(page.getByLabel("Key", { exact: true })).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByText("19.75")).toBeVisible();
+  await expect(page).toHaveURL(/\/app$/);
+  expect(await heldKey(page)).toBe(savedKey);
+  // It came from a copy, so there is nothing to remind of.
+  await expect(page.getByText("Save your key")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("19.75")).toBeVisible();
+  expect(requests.some((request) => request.includes(address))).toBe(true);
+  expect(requests.filter((request) => request.includes(savedKey))).toEqual([]);
+
+  await page.goto("/app/settings");
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await expect(page.getByRole("dialog", { name: "Delete your key?" })).toContainText("the copy you saved");
+});
+
+test("a key that cannot be used is not saved, and the page says why", async ({ page }) => {
+  const world = await createWorld(page, { status: null }, false);
+  await page.goto("/app/signin/key");
+  const field = page.getByLabel("Key", { exact: true });
+  const importing = async (key: string) => {
+    await field.fill(key);
+    await page.getByRole("button", { name: "Import" }).click();
+  };
+  const wrong = `${savedKey.slice(0, -1)}${savedKey.endsWith("A") ? "B" : "A"}`;
+  for (const [key, problem] of [
+    ["", "Paste the key you saved"],
+    [shop, "This is an address"],
+    [savedKey.slice(0, 40), "A part of this key is missing"],
+    [`${savedKey}A`, "too long"],
+    [wrong, "has a wrong character"],
+    ["twelve words of a phrase", "This is not a Stellar key"],
+    [savedKey, "bowrn has no address for this key"],
+  ] as const) {
+    await importing(key);
+    await expect(page.getByRole("alert").filter({ hasText: problem })).toBeVisible();
+    await expect(field).toBeFocused();
+    expect(await heldKey(page)).toBeNull();
+  }
+  // Nobody knows whether it is right while nothing answers.
+  world.status = "down";
+  world.stellar = "down";
+  await importing(savedKey);
+  await expect(page.getByText(/answering/).first()).toBeVisible({ timeout: 15_000 });
+  expect(await heldKey(page)).toBeNull();
+  world.status = STATES.active;
+  await page.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByText("19.75")).toBeVisible();
+});
+
+test("a key never replaces the one another window has put here", async ({ page, context }) => {
+  const second = await context.newPage();
+  await createWorld(page, {}, false);
+  await createWorld(second, { status: null }, false);
+  await page.goto("/app/signin/key");
+  await second.goto("/app");
+  await second.getByRole("button", { name: "Start" }).click();
+  await expect(second.getByRole("heading", { name: "Open your address" })).toBeVisible();
+  const held = await heldKey(second);
+  await page.getByLabel("Key", { exact: true }).fill(savedKey);
+  await page.getByRole("button", { name: "Import" }).click();
+  await expect(page.getByText("Another window has started an address")).toBeVisible();
+  expect(await heldKey(page)).toBe(held);
 });
 
 test("the copied address is the whole address", async ({ page, context }) => {

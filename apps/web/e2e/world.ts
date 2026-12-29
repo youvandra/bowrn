@@ -5,6 +5,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 /** The person using the wallet, with a throwaway key. */
 const key = Keypair.random();
 export const address = key.publicKey();
+export const savedKey = key.secret();
 export const shop = Keypair.random().publicKey();
 const USDC = { asset_code: "USDC", asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
 

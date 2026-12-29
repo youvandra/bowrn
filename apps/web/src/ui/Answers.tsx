@@ -81,12 +81,13 @@ export const HELP: Answer[] = [
         icon: KeyRound,
         question: "I cleared my browser",
         answer:
-          "Your key was in it. If you exported the key, import it into another Stellar wallet and your address is there. If you did not, the address is lost: bowrn never had the key.",
+          "Your key was in it. If you saved the key, open the wallet, choose I Have a Key and paste it. It works in other Stellar wallets too. If you did not save it, the address is lost: bowrn never had the key.",
       },
   {
     icon: ShieldAlert,
     question: "Someone asks for my key or code",
-    answer: "It is a thief. bowrn never asks for either.",
+    answer:
+      "It is a thief. Nobody from bowrn ever asks for either. Your key belongs only in a wallet that you opened yourself.",
   },
 ];
 

@@ -18,10 +18,22 @@ export default function DeviceSession({ children }: { children: ReactNode }) {
         localStorage.setItem(SAVED_AS, key);
         setSecret(key);
       };
-      return { phase: "out", signIn: { by: "device", start } };
+      const restore = (key: string) => {
+        const held = localStorage.getItem(SAVED_AS);
+        if (held && held !== key) return false;
+        // It came from a copy, so nobody has to be asked to save it.
+        const address = Keypair.fromSecret(key).publicKey();
+        localStorage.setItem(SAVED_AS, key);
+        localStorage.setItem(EXPORTED_AS, address);
+        setExported(address);
+        setSecret(key);
+        return true;
+      };
+      return { phase: "out", signIn: { by: "device", start, restore } };
     }
     const key = Keypair.fromSecret(secret);
     const address = key.publicKey();
+    const isKeyUnsaved = exported !== address;
     return {
       phase: "in",
       name: "This browser",
@@ -34,9 +46,10 @@ export default function DeviceSession({ children }: { children: ReactNode }) {
         setExported(address);
         return secret;
       },
-      isKeyUnsaved: exported !== address,
-      signOutWarning:
-        "This browser holds the only copy of your key. Signing out deletes it, and with it the way to your address.",
+      isKeyUnsaved,
+      signOutWarning: isKeyUnsaved
+        ? "This browser holds the only copy of your key. Signing out deletes it, and with it the way to your address."
+        : "Signing out deletes your key from this browser. Only the copy you saved brings your address back.",
       signOut: async () => {
         localStorage.removeItem(SAVED_AS);
         localStorage.removeItem(EXPORTED_AS);

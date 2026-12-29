@@ -15,6 +15,7 @@ import { useHistory, useStatus } from "../wallet/wallet.ts";
 import { Frame, Page } from "./Frame.tsx";
 import { AgreePage, OPENING } from "./pages/AgreePage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
+import { ImportKeyPage } from "./pages/ImportKeyPage.tsx";
 import { SendPages } from "./pages/SendPages.tsx";
 import { KeyPage, SettingsPage } from "./pages/SettingsPages.tsx";
 import { SignInPage } from "./pages/SignInPage.tsx";
@@ -73,6 +74,9 @@ function Pages() {
     <Frame box="closed" hasBoxOnPhone>
       <Routes>
         <Route path="signin" element={<SignInPage signIn={session.signIn} />} />
+        {session.signIn.by === "device" && (
+          <Route path="signin/key" element={<ImportKeyPage signIn={session.signIn} />} />
+        )}
         <Route path="*" element={<Navigate to="/app/signin" replace />} />
       </Routes>
     </Frame>
@@ -214,6 +218,7 @@ function watchConnection(onChange: () => void) {
 /** What the browser's tab and its history call each page. */
 const TITLES: Record<string, string> = {
   "/app/signin": "Sign in",
+  "/app/signin/key": "Import your key",
   "/app/agree": "Open your address",
   "/app/receive": "Receive",
   "/app/receive/exchange": "From an exchange",

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { addEthereum } from "./ethereum.ts";
-import { createWorld, STATES, shop, type World } from "./world.ts";
+import { createWorld, STATES, savedKey, shop, type World } from "./world.ts";
 
 interface Screen {
   path: string;
@@ -24,6 +24,10 @@ const pay = async (page: Page) => {
   await page.getByRole("button", { name: "Send 8.00 USDC" }).click();
 };
 
+const importKey = async (page: Page, key: string) => {
+  await page.getByLabel("Key", { exact: true }).fill(key);
+  await page.getByRole("button", { name: "Import" }).click();
+};
 const agree = (page: Page) => page.getByRole("button", { name: "Agree & Open" }).click();
 const connectBase = (page: Page) => page.getByRole("button", { name: "Connect" }).click();
 const bring = async (page: Page) => {
@@ -56,6 +60,27 @@ const SCREENS: Record<string, Screen> = {
   "not-found": { path: "/nothing", shows: "Nothing lives" },
   signin: { path: "/app", isSignedOut: true, shows: "Try it with test money" },
   "signin-full": { path: "/app", isSignedOut: true, world: { openings: "full" }, shows: "Every place" },
+  import: { path: "/app/signin/key", isSignedOut: true, shows: "Never use a key that holds real money" },
+  "import-wrong": {
+    path: "/app/signin/key",
+    isSignedOut: true,
+    shows: "This is an address",
+    act: (page) => importKey(page, shop),
+  },
+  "import-unknown": {
+    path: "/app/signin/key",
+    isSignedOut: true,
+    world: { status: null },
+    shows: "bowrn has no address for this key",
+    act: (page) => importKey(page, savedKey),
+  },
+  "import-failed": {
+    path: "/app/signin/key",
+    isSignedOut: true,
+    world: { status: "down", stellar: "down" },
+    shows: "answering",
+    act: (page) => importKey(page, savedKey),
+  },
   agree: { path: "/app", world: { status: null }, shows: "If less arrives" },
   "agree-full": { path: "/app", world: { status: null, openings: "full" }, shows: "Every place is taken" },
   "agree-refused": {

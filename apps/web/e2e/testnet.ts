@@ -65,6 +65,26 @@ try {
   await page.getByText("−2.00 USDC").waitFor();
   assert.equal(await page.getByText("−0.25 USDC").count(), 1);
   pass("the wallet shows what Stellar recorded", "2.75 left, payment listed");
+
+  await page.getByRole("link", { name: "Settings" }).first().click();
+  await page.getByRole("link", { name: "Export Key" }).click();
+  await press("Show Key");
+  const saved = await page.locator("p.font-mono").innerText();
+  await page.getByRole("link", { name: "Back" }).click();
+  await press("Sign Out");
+  await press("Delete Key");
+  await page.getByRole("link", { name: "I Have a Key" }).click();
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await page.getByLabel("Key", { exact: true }).fill(saved);
+  await press("Import");
+  await page.getByText("2.75").first().waitFor();
+  await page.getByRole("link", { name: "Send", exact: true }).click();
+  await page.getByLabel("To", { exact: true }).fill(shop);
+  await page.getByLabel("Amount in USDC").fill("1");
+  await press("Review");
+  await press("Send 1.00 USDC");
+  await title("1.00 USDC sent");
+  pass("a saved key brings the address back, and it can pay", "1.75 left");
 } catch (error) {
   const shown = await browser.contexts()[0]?.pages()[0]?.locator("body").innerText();
   console.log(`The screen showed:\n${shown}`);

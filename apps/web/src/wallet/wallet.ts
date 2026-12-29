@@ -41,6 +41,9 @@ export function useStatus() {
   });
 }
 
+/** Looks up an address before anyone is signed in. Null where bowrn has not opened it. */
+export const findAddress = (address: string) => readStatus(createBowrn(), address, undefined);
+
 /** Nothing is signed here, so the key is not needed. */
 async function readStatus(bowrn: Bowrn, address: string, last: Status | undefined): Promise<Status> {
   try {
