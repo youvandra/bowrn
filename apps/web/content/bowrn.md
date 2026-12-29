@@ -295,6 +295,7 @@ The account has to be `active`. The invoice costs nothing, and bowrn covers the 
 - **The exact amount has to arrive.** An exchange that takes its fee out of a withdrawal sends too little. Ask the payer to add the fee.
 - **Anyone can send a little to it.** Then the whole amount no longer fits, and the payer has to send what is missing. `amount` less `received` is the missing part.
 - **Do not send money back to the address it came from.** An exchange pays from an address that many people share. Ask the payer where to send it.
+- **After `unavailable`, look before you ask again.** The invoice may still open a few seconds later, and `account.invoices()` shows it then. One that nobody was told about closes by itself.
 - One address has ten open invoices at most. An open invoice counts as an open address for the [limits](#limits).
 
 ### Its key

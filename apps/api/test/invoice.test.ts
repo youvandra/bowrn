@@ -260,18 +260,21 @@ test.concurrent.for(cases)(
     await insist(async () => {
       if ((await account().invoices()).length === 0)
         await account().createInvoice({ amount: "25", payWithinSeconds });
-      expect(await account().invoices()).toHaveLength(1);
+      expect(await account().invoices()).not.toHaveLength(0);
     });
-    const [invoice] = await account().invoices();
-    if (kind !== "expire") ledger.deposit(invoice?.address ?? "", "25");
+    // A program that asks again while the lost one is still opening ends with two. Each has to come out right.
+    const invoices = await account().invoices();
+    if (kind !== "expire") for (const { address } of invoices) ledger.deposit(address, "25");
     const end = kind === "expire" ? "closed" : "paid";
-    await insist(async () => expect((await account().invoices())[0]?.state).toBe(end));
+    await insist(async () =>
+      expect((await account().invoices()).map(({ state }) => state)).toEqual(invoices.map(() => end)),
+    );
     await insist(async () => expect(ledger.coveredBy(sponsor.publicKey())).toEqual([]));
     await insist(async () => expect(world.look((store) => store.pendingSends())).toEqual([]));
 
     expect(kills).toBe(1);
     expect((await ledger.account(signer.address))?.usdc?.balance).toBe(
-      HAD + (end === "paid" ? 250_000_000n : 0n),
+      HAD + (end === "paid" ? 250_000_000n * BigInt(invoices.length) : 0n),
     );
   },
 );
